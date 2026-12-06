@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261205-2034';
+const APP_BUILD='b20261206-1502';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -5331,7 +5331,11 @@ async function deletePurchase(id){
     renderPurchasesList();
   }catch(e){console.error(e);
     const m=String(e&&e.message||e||'');
-    if(/Could not find the function|PGRST202/i.test(m)) toast('حذف فواتير الشراء غير مُفعَّل في قاعدة البيانات بعد — الدالة (0091) تُنشأ عند الطلب','warn');
+    if(/Could not find the function|PGRST202/i.test(m)) toast('حذف فواتير الشراء غير مُفعَّل في قاعدة البيانات بعد — شغّل ملف supabase-pos-delete-purchase.sql في Supabase','warn');
+    else if(/PURCHASE_HAS_RETURNS/i.test(m)) toast('لا يمكن الحذف: على الفاتورة مرتجعات مشتريات مسجّلة — عالج المرتجعات أولاً','warn');
+    else if(/PURCHASE_HAS_LATER_PAYMENTS/i.test(m)) toast('لا يمكن الحذف: على الفاتورة دفعات مورد لاحقة — صفّر/أعد تلك الدفعات أولاً','warn');
+    else if(/INSUFFICIENT_STOCK/i.test(m)) toast('لا يمكن الحذف: بعض أصناف هذه الفاتورة بِيعت أو خرجت من المخزون — لا يمكن عكس كميتها','warn');
+    else if(/ROLE_NOT_ALLOWED|AUTH_REQUIRED|ROLE_NOT_ASSIGNED/i.test(m)) toast('ليست لديك صلاحية حذف فواتير الشراء','warn');
     else toast('خطأ: '+friendlyError(e),'error');}
   finally{showLoading(false);}
 }
