@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261208-1828';
+const APP_BUILD='b20261208-2108';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -3733,6 +3733,7 @@ function openSaleProductPicker(){ closeQuickSearch();
   if(q('saleLocation') && appUser?.branch_id) q('saleLocation').value=appUser.branch_id; if(!q('saleLocation').value){toast('اختر فرع البيع أولاً'); return;}
   fillPickerSelect('salePickerCategory','category','كل التصنيفات');
   fillPickerSelect('salePickerBrand','brand','كل الماركات');
+  fillPickerSelect('salePickerModel','model','كل الموديلات');
   fillPickerSelect('salePickerColor','color','كل الألوان');
   fillPickerSelect('salePickerSupplier','supplier_name','كل الموردين');
   q('salePickerQty').value=q('salePickerQty').value||'1';
@@ -3750,6 +3751,7 @@ function openProformaProductPicker(){
   if(!q('proformaLocation').value){toast('اختر الفرع أولاً'); return;}
   fillPickerSelect('salePickerCategory','category','كل التصنيفات');
   fillPickerSelect('salePickerBrand','brand','كل الماركات');
+  fillPickerSelect('salePickerModel','model','كل الموديلات');
   fillPickerSelect('salePickerColor','color','كل الألوان');
   fillPickerSelect('salePickerSupplier','supplier_name','كل الموردين');
   q('salePickerQty').value=q('salePickerQty').value||'1';
@@ -3767,6 +3769,7 @@ function openPurchaseProductPicker(){
   if(!q('purchaseLocation').value){toast('اختر مكان دخول البضاعة أولاً'); return;}
   fillPickerSelect('salePickerCategory','category','كل التصنيفات');
   fillPickerSelect('salePickerBrand','brand','كل الماركات');
+  fillPickerSelect('salePickerModel','model','كل الموديلات');
   fillPickerSelect('salePickerColor','color','كل الألوان');
   fillPickerSelect('salePickerSupplier','supplier_name','كل الموردين');
   q('salePickerQty').value=q('salePickerQty').value||'1';
@@ -3784,6 +3787,7 @@ function openTransferProductPicker(){
   if(!q('transferFrom').value){toast('اختر الفرع / المخزن المصدر أولاً'); return;}
   fillPickerSelect('salePickerCategory','category','كل التصنيفات');
   fillPickerSelect('salePickerBrand','brand','كل الماركات');
+  fillPickerSelect('salePickerModel','model','كل الموديلات');
   fillPickerSelect('salePickerColor','color','كل الألوان');
   fillPickerSelect('salePickerSupplier','supplier_name','كل الموردين');
   q('salePickerQty').value=q('salePickerQty').value||'1';
@@ -3812,12 +3816,37 @@ function pickerPerfMaps(loc){
   _pickerPerfMaps={loc:locKey,stockRef:stock,productsRef:products,compRef:compositeItems,availableMap,mvMap,mpMap};
   return _pickerPerfMaps;
 }
+/* (20261208) درجة مطابقة البحث في منتقي F3: ترفع الأصناف الأقرب للكلمة إلى
+   أعلى النتائج بدل تشتّتها (مثال «اف جي» ⇒ أصناف ماركة «اف جي باور» تظهر أولاً).
+   الأعلى أولاً؛ الكود/الباركود الحرفي يسبق الماركة يسبق الاسم يسبق المطابقة الجزئية. */
+function pickerRelevance(p, nq){
+  if(!nq) return 0;
+  const compact=s=>s.replace(/\s+/g,'');
+  const cq=compact(nq);
+  const code=normText(p.code), bc=normText(p.barcode), pno=normText(p.product_no), sku=normText(p.sku);
+  const ids=[code,bc,pno,sku];
+  if(ids.includes(nq)||ids.map(compact).includes(cq)) return 100;
+  if(ids.some(x=>x&&(x.startsWith(nq)||compact(x).startsWith(cq)))) return 92;
+  const brand=normText(p.brand), model=normText(p.model), name=normText(p.name);
+  if(brand===nq||model===nq) return 85;
+  if(brand.startsWith(nq)) return 80;
+  if(model.startsWith(nq)) return 78;
+  if(name.startsWith(nq)) return 72;
+  if((' '+name).includes(' '+nq)) return 66;
+  if(name.includes(nq)) return 60;
+  if(brand.includes(nq)) return 55;
+  if(model.includes(nq)) return 52;
+  if(ids.some(x=>x&&x.includes(nq))) return 40;
+  const hay=name+' '+brand+' '+model, toks=nq.split(' ').filter(Boolean);
+  if(toks.length&&toks.every(t=>hay.includes(t))) return 30;
+  return 10;
+}
 function renderSaleProductPicker(){
   const term=(q('salePickerSearch')?.value||'').trim().toLowerCase();
-  const cat=q('salePickerCategory')?.value||'', brand=q('salePickerBrand')?.value||'', color=q('salePickerColor')?.value||'', supplier=q('salePickerSupplier')?.value||'';
+  const cat=q('salePickerCategory')?.value||'', brand=q('salePickerBrand')?.value||'', model=q('salePickerModel')?.value||'', color=q('salePickerColor')?.value||'', supplier=q('salePickerSupplier')?.value||'';
   const extraLines=extraSearchTerms('salePickerExtraSearch'); /* (1959) أسطر بحث إضافية */
   const rows=products.filter(p=>{
-    return (!cat||p.category===cat)&&(!brand||p.brand===brand)&&(!color||p.color===color)&&(!supplier||p.supplier_name===supplier)&&smartMatch(term, productSearchFields(p))
+    return (!cat||p.category===cat)&&(!brand||p.brand===brand)&&(!model||p.model===model)&&(!color||p.color===color)&&(!supplier||p.supplier_name===supplier)&&smartMatch(term, productSearchFields(p))
       &&extraLines.every(t=>smartMatch(t, productSearchFields(p)));
   });
   const pickerCols=['code','name','brand','color','supplier_name','notes','available','retail_price','margin_value','margin_pct'];
@@ -3825,12 +3854,13 @@ function renderSaleProductPicker(){
   const loc=(productPickerTarget==='noInvoiceReturn'?(appUser?.branch_id||''):(productPickerTarget==='count'?q('stockCountLocation')?.value:(productPickerTarget==='proforma'?q('proformaLocation')?.value:(productPickerTarget==='purchase'?q('purchaseLocation')?.value:(productPickerTarget==='transfer'?q('transferFrom')?.value:(canSelectSaleBranch()?q('saleLocation')?.value:(appUser?.branch_id||q('saleLocation')?.value)))))))||'';
   const maps=pickerPerfMaps(loc);
   rows.sort((a,b)=>{const av=key==='available'?(maps.availableMap.get(String(a.code))||0):(key==='margin_value'?(maps.mvMap.get(String(a.code))||0):(key==='margin_pct'?(maps.mpMap.get(String(a.code))||0):(a[key]??''))); const bv=key==='available'?(maps.availableMap.get(String(b.code))||0):(key==='margin_value'?(maps.mvMap.get(String(b.code))||0):(key==='margin_pct'?(maps.mpMap.get(String(b.code))||0):(b[key]??''))); const na=parseFloat(av), nb=parseFloat(bv); const c=(!isNaN(na)&&!isNaN(nb))?na-nb:String(av).localeCompare(String(bv),'ar'); return pickerSortDir==='asc'?c:-c;});
-  /* (1974) كُتب الكود/الباركود كاملًا: الصنف المتطابق حرفيًا يأتي أول النتائج
-     (ترتيب مستقر — يحافظ على ترتيب العمود داخل كل مجموعة). */
+  /* (20261208) ترتيب حسب درجة المطابقة عند وجود بحث: الأقرب للكلمة أولاً،
+     ثم ترتيب العمود المختار كفاصل (فرز مستقر). يشمل الكلمة الواحدة والمتعددة. */
   const __tq=normText(term);
-  if(__tq && !__tq.includes(' ')){
-    const __rank=p=>(normText(p.code)===__tq||normText(p.barcode)===__tq||normText(p.product_no)===__tq)?0:1;
-    rows.sort((a,b)=>__rank(a)-__rank(b));
+  if(__tq){
+    const relMap=new Map();
+    for(const p of rows) relMap.set(p, pickerRelevance(p, __tq));
+    rows.sort((a,b)=>(relMap.get(b)||0)-(relMap.get(a)||0));
   }
   const shown=rows.slice(0,250);
   if(!shown.length) pickerSelectedIndex=-1; else if(pickerSelectedIndex>=shown.length) pickerSelectedIndex=shown.length-1;
@@ -9553,6 +9583,7 @@ function openNoInvoiceReturnPicker(){
   productPickerTarget='noInvoiceReturn';
   fillPickerSelect('salePickerCategory','category','كل التصنيفات');
   fillPickerSelect('salePickerBrand','brand','كل الماركات');
+  fillPickerSelect('salePickerModel','model','كل الموديلات');
   fillPickerSelect('salePickerColor','color','كل الألوان');
   fillPickerSelect('salePickerSupplier','supplier_name','كل الموردين');
   q('salePickerQty').value=q('salePickerQty').value||'1';
@@ -12361,6 +12392,7 @@ function openStandalonePurchaseReturnPicker(){
   productPickerTarget='standalonePurchaseReturn';
   fillPickerSelect('salePickerCategory','category','كل التصنيفات');
   fillPickerSelect('salePickerBrand','brand','كل الماركات');
+  fillPickerSelect('salePickerModel','model','كل الموديلات');
   fillPickerSelect('salePickerColor','color','كل الألوان');
   fillPickerSelect('salePickerSupplier','supplier_name','كل الموردين');
   q('salePickerQty').value=q('salePickerQty').value||'1';
@@ -14710,23 +14742,27 @@ function longPickerItemsFor(el){
   return arr.sort((a,b)=>String(a).localeCompare(String(b),'ar')).map(v=>({value:v,text:v,sub:'',search:v}));
 }
 function longPickerTitleFor(id){
-  return {saleCustomer:'اختيار زبون',purchaseSupplier:'اختيار مورد لفاتورة الشراء',paymentSupplier:'اختيار مورد للدفع',ledgerSupplier:'اختيار مورد لكشف الحساب',productSupplier:'اختيار مورد للمنتج',proformaCustomer:'اختيار زبون للفاتورة المبدئية',customerPaymentCustomer:'اختيار زبون للدفع',customerLedgerCustomer:'اختيار زبون لكشف الحساب',productBrand:'اختيار الشركة / الماركة',productModel:'اختيار الموديل',productColor:'اختيار اللون'}[id]||'اختيار من القائمة';
+  return {saleCustomer:'اختيار زبون',purchaseSupplier:'اختيار مورد لفاتورة الشراء',paymentSupplier:'اختيار مورد للدفع',ledgerSupplier:'اختيار مورد لكشف الحساب',productSupplier:'اختيار مورد للمنتج',proformaCustomer:'اختيار زبون للفاتورة المبدئية',customerPaymentCustomer:'اختيار زبون للدفع',customerLedgerCustomer:'اختيار زبون لكشف الحساب',productBrand:'اختيار الشركة / الماركة',productModel:'اختيار الموديل',productColor:'اختيار اللون',salePickerCategory:'اختيار التصنيف',salePickerBrand:'اختيار الماركة',salePickerModel:'اختيار الموديل',salePickerColor:'اختيار اللون',salePickerSupplier:'اختيار المورد'}[id]||'اختيار من القائمة';
 }
 function openLongPicker(targetId){
   const el=q(targetId); if(!el) return;
   const items=longPickerItemsFor(el);
-  if(items.length<8 && el.tagName==='SELECT') return; // keep small lists native if any
+  /* القوائم الصغيرة تبقى أصلية (native) — يقرّرها shouldLongPick قبل الفتح،
+     فلا حاجة لحارس إضافي هنا (كان يسبّب نقرة ميتة مع منع السلوك الأصلي). */
   longPickerState={target:el,type:el.tagName==='SELECT'?'select':'input',items,filtered:items,index:0,title:longPickerTitleFor(targetId)};
   q('longPickerTitle').textContent=longPickerState.title;
   q('longPickerSearch').value='';
   q('longPickerModal').classList.add('show');
+  modalToTop(q('longPickerModal')); /* (20261208) يظهر فوق أي نافذة أخرى (مثل منتقي F3 أو نموذج الشراء) */
   renderLongPicker();
   setTimeout(()=>q('longPickerSearch')?.focus(),40);
 }
 function closeLongPicker(){q('longPickerModal')?.classList.remove('show')}
 function renderLongPicker(){
-  const term=normText(q('longPickerSearch')?.value||'');
-  const rows=longPickerState.items.filter(it=>!term||normText(it.search||it.text).includes(term)||normText(it.value).includes(term));
+  /* (20261208) بحث القائمة المنسدلة: smartMatch متعدد الكلمات (AND) مع تسامح
+     إملائي بدل includes البسيط — «اف جي» يطابق «اف جي باور» ولو تفرّقت الكلمات. */
+  const raw=q('longPickerSearch')?.value||'';
+  const rows=longPickerState.items.filter(it=>smartMatch(raw,[it.text,it.value,it.search]));
   longPickerState.filtered=rows.slice(0,300);
   if(longPickerState.index>=longPickerState.filtered.length) longPickerState.index=Math.max(0,longPickerState.filtered.length-1);
   /* (20261003) منتقيات الزبائن فقط: صف «إضافة زبون جديد» أعلى القائمة */
@@ -14817,9 +14853,22 @@ function handleLongPickerKey(e){
   if(e.key==='Enter'){e.preventDefault();chooseLongPicker(longPickerState.index);}
   /* (0092) Esc: مُوزِّع Esc الموحَّد يغلق المنتقي */
 }
+/* (20261208) قاعدة عامة للمنظومة كلها: كل قائمة منسدلة طويلة تصبح قابلة للبحث —
+   سطر البحث في أعلى القائمة بدل قائمة ثابتة. القوائم القصيرة (أقل من 8 عناصر)
+   تبقى أصلية، وأي قائمة يمكن استثناؤها بإضافة السمة data-nolp. */
+let __lpSeq=0;
+function ensureElId(el){ if(!el.id) el.id='__lp'+(++__lpSeq); return el.id; }
+function shouldLongPick(el){
+  if(!el||el.disabled) return false;
+  if(LONG_INPUT_IDS.has(el.id)) return true;
+  if(el.tagName!=='SELECT') return false;
+  if(LONG_PICKER_IDS.has(el.id)) return true;
+  if(el.multiple||el.hasAttribute('data-nolp')) return false;
+  return el.options.length>=8;
+}
 function setupLongPickers(){
-  document.addEventListener('mousedown',e=>{const el=e.target.closest('select,input'); if(!el)return; if(LONG_PICKER_IDS.has(el.id)||LONG_INPUT_IDS.has(el.id)){e.preventDefault(); openLongPicker(el.id);}},true);
-  document.addEventListener('keydown',e=>{const el=e.target; if(!el)return; if((LONG_PICKER_IDS.has(el.id)||LONG_INPUT_IDS.has(el.id))&&(e.key==='Enter'||e.key===' '||e.key==='ArrowDown')){e.preventDefault();openLongPicker(el.id);}},true);
+  document.addEventListener('mousedown',e=>{const el=e.target.closest('select,input'); if(!el)return; if(shouldLongPick(el)){e.preventDefault(); openLongPicker(ensureElId(el));}},true);
+  document.addEventListener('keydown',e=>{const el=e.target; if(!el)return; if(shouldLongPick(el)&&(e.key==='Enter'||e.key===' '||e.key==='ArrowDown')){e.preventDefault();openLongPicker(ensureElId(el));}},true);
 }
 
 /* (20261023) حجاب خلف دُرج القائمة على الهاتف/التابلت: لمسه يغلق الدُرج.
@@ -15161,6 +15210,7 @@ function openStockCountPicker(presetTerm=''){
   setProductPickerTitle('count');
   fillPickerSelect('salePickerCategory','category','كل التصنيفات');
   fillPickerSelect('salePickerBrand','brand','كل الماركات');
+  fillPickerSelect('salePickerModel','model','كل الموديلات');
   fillPickerSelect('salePickerColor','color','كل الألوان');
   fillPickerSelect('salePickerSupplier','supplier_name','كل الموردين');
   ['salePickerCategory','salePickerBrand','salePickerColor','salePickerSupplier'].forEach(id=>{const el=q(id); if(el)el.value='';}); /* بداية نظيفة: لا فلاتر من استعمال سابق */

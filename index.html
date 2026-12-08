@@ -23,7 +23,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="app.css?v=20261208-1828">
+<link rel="stylesheet" href="app.css?v=20261208-2108">
 </head>
 <body class="auth-locked">
   <header>
@@ -1710,9 +1710,10 @@
         <button class="btn secondary" onclick="closeSaleProductPicker()">إغلاق</button>
       </div>
       <div class="picker-grid">
-        <div><label>بحث <button class="btn secondary" type="button" style="padding:0 7px;font-size:12px" onclick="extraSearchLinePicker()" title="إضافة سطر بحث إضافي — كل الأسطر يجب أن تتطابق معًا">＋</button></label><input id="salePickerSearch" onkeydown="handleSalePickerKey(event)" placeholder="اسم، كود، باركود، SKU، موديل، مورد..." oninput="pickerSelectedIndex=-1;renderSaleProductPicker()"><div id="salePickerExtraSearch"></div></div>
+        <div class="pk-search"><label>بحث <button class="btn secondary" type="button" style="padding:0 7px;font-size:12px" onclick="extraSearchLinePicker()" title="إضافة سطر بحث إضافي — كل الأسطر يجب أن تتطابق معًا">＋</button></label><input id="salePickerSearch" onkeydown="handleSalePickerKey(event)" placeholder="اكتب اسم الصنف، أو الماركة، أو الكود / الباركود، أو الموديل، أو المورد…" oninput="pickerSelectedIndex=-1;renderSaleProductPicker()"><div id="salePickerExtraSearch"></div></div>
         <div><label>التصنيف</label><select id="salePickerCategory" onkeydown="handleSalePickerKey(event)" onchange="renderSaleProductPicker()"></select></div>
         <div><label>الماركة</label><select id="salePickerBrand" onkeydown="handleSalePickerKey(event)" onchange="renderSaleProductPicker()"></select></div>
+        <div><label>الموديل</label><select id="salePickerModel" onkeydown="handleSalePickerKey(event)" onchange="renderSaleProductPicker()"></select></div>
         <div><label>اللون</label><select id="salePickerColor" onkeydown="handleSalePickerKey(event)" onchange="renderSaleProductPicker()"></select></div>
         <div><label>المورد</label><select id="salePickerSupplier" onkeydown="handleSalePickerKey(event)" onchange="renderSaleProductPicker()"></select></div>
         <div><label>الكمية</label><input id="salePickerQty" onkeydown="handleSalePickerKey(event)" type="number" step="1" min="1" value="1"></div>
@@ -2180,6 +2181,6 @@ window.BarcodeCam = {
 
 </script>
 <!-- BCAM:END -->
-<script src="app.js?v=20261208-1828"></script>
+<script src="app.js?v=20261208-2108"></script>
 </body>
 </html>
