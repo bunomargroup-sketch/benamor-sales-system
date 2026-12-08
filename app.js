@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261208-2108';
+const APP_BUILD='b20261208-2141';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -8993,6 +8993,8 @@ function dispatchEscape(e){
   const ccm=q('cellCtxMenu');
   if(ccm&&ccm.style&&ccm.style.display==='block'){ ccm.style.display='none'; return true; }
   if(typeof ctxMenu!=='undefined'&&ctxMenu&&ctxMenu.style&&ctxMenu.style.display==='block'){ hideCtxMenu(); return true; }
+  /* (20261208) قائمة منسدلة قابلة للبحث مفتوحة في مكانها — تُغلق أولاً */
+  if(__inlineSel){ closeInlineSelectSearch(); return true; }
   /* ٢) منتقي أو بحث سريع */
   if(typeof quickSearchOpen!=='undefined'&&quickSearchOpen){ closeQuickSearch(); return true; }
   const spm=q('saleProductPickerModal'); if(spm&&spm.classList.contains('show')){ closeSaleProductPicker(); return true; }
@@ -9492,7 +9494,7 @@ function __payOutsideClick(e){
   if(!pay||!pay.classList.contains('payment-open')) return;
   const t=e.target;
   if(pay.contains(t)) return;
-  if(t&&t.closest&&t.closest('.ui-dialog-overlay,.modal,.ctx-menu,.toasts,#paymentBackdrop')) return;
+  if(t&&t.closest&&t.closest('.ui-dialog-overlay,.modal,.ctx-menu,.toasts,.inlinesel-panel,#paymentBackdrop')) return;
   closeSalePaymentScreen();
 }
 function closeSalePaymentScreen(){
@@ -14853,22 +14855,95 @@ function handleLongPickerKey(e){
   if(e.key==='Enter'){e.preventDefault();chooseLongPicker(longPickerState.index);}
   /* (0092) Esc: مُوزِّع Esc الموحَّد يغلق المنتقي */
 }
-/* (20261208) قاعدة عامة للمنظومة كلها: كل قائمة منسدلة طويلة تصبح قابلة للبحث —
-   سطر البحث في أعلى القائمة بدل قائمة ثابتة. القوائم القصيرة (أقل من 8 عناصر)
-   تبقى أصلية، وأي قائمة يمكن استثناؤها بإضافة السمة data-nolp. */
+/* (20261208) قاعدة عامة للمنظومة كلها: كل قائمة منسدلة طويلة (≥8) تصبح قابلة
+   للبحث — سطر بحث في أعلى القائمة بدل قائمة ثابتة. القوائم القصيرة تبقى أصلية،
+   وأي قائمة تُستثنى بالسمة data-nolp.
+   المنتقيات الغنية (زبائن/موردون/ماركة/موديل/لون المنتج) تبقى على نافذة
+   longPicker كما كانت. أمّا بقية القوائم فتفتح قائمة منسدلة **في مكان الحقل**
+   (لا نافذة مستقلة) وفوق كل شيء — حتى تعمل داخل نافذة F3 دون أن تختفي خلفها. */
 let __lpSeq=0;
 function ensureElId(el){ if(!el.id) el.id='__lp'+(++__lpSeq); return el.id; }
-function shouldLongPick(el){
-  if(!el||el.disabled) return false;
-  if(LONG_INPUT_IDS.has(el.id)) return true;
-  if(el.tagName!=='SELECT') return false;
-  if(LONG_PICKER_IDS.has(el.id)) return true;
-  if(el.multiple||el.hasAttribute('data-nolp')) return false;
-  return el.options.length>=8;
+function isRichPicker(el){ return !!el && (LONG_PICKER_IDS.has(el.id)||LONG_INPUT_IDS.has(el.id)); }
+function isGenericSearchableSelect(el){
+  return !!el && el.tagName==='SELECT' && !el.disabled && !el.multiple && !el.hasAttribute('data-nolp')
+    && !LONG_PICKER_IDS.has(el.id) && el.options.length>=8;
 }
 function setupLongPickers(){
-  document.addEventListener('mousedown',e=>{const el=e.target.closest('select,input'); if(!el)return; if(shouldLongPick(el)){e.preventDefault(); openLongPicker(ensureElId(el));}},true);
-  document.addEventListener('keydown',e=>{const el=e.target; if(!el)return; if(shouldLongPick(el)&&(e.key==='Enter'||e.key===' '||e.key==='ArrowDown')){e.preventDefault();openLongPicker(ensureElId(el));}},true);
+  document.addEventListener('mousedown',e=>{const el=e.target.closest('select,input'); if(!el)return;
+    if(isRichPicker(el)){ e.preventDefault(); openLongPicker(ensureElId(el)); }
+    else if(isGenericSearchableSelect(el)){ e.preventDefault(); openInlineSelectSearch(el); }
+  },true);
+  document.addEventListener('keydown',e=>{const el=e.target; if(!el)return;
+    if(!(e.key==='Enter'||e.key===' '||e.key==='ArrowDown')) return;
+    if(isRichPicker(el)){ e.preventDefault(); openLongPicker(ensureElId(el)); }
+    else if(isGenericSearchableSelect(el)){ e.preventDefault(); openInlineSelectSearch(el); }
+  },true);
+}
+
+/* ═══ قائمة منسدلة قابلة للبحث تُفتح في مكان الحقل (ليست نافذة مستقلة) ═══ */
+let __inlineSel=null;
+function __inlineOutside(e){ if(__inlineSel && !__inlineSel.panel.contains(e.target)) closeInlineSelectSearch(); }
+function closeInlineSelectSearch(){
+  if(!__inlineSel) return;
+  try{ __inlineSel.panel.remove(); }catch(_e){}
+  document.removeEventListener('mousedown',__inlineOutside,true);
+  window.removeEventListener('scroll',closeInlineSelectSearch,true);
+  window.removeEventListener('resize',closeInlineSelectSearch,true);
+  const s=__inlineSel.sel; __inlineSel=null;
+  try{ s&&s.focus&&s.focus(); }catch(_e){}
+}
+function openInlineSelectSearch(sel){
+  closeInlineSelectSearch();
+  const opts=[...sel.options].map(o=>({value:o.value,text:(o.textContent||'').trim()||o.value}));
+  const rect=sel.getBoundingClientRect();
+  const panel=document.createElement('div');
+  panel.className='inlinesel-panel';
+  panel.style.left=Math.round(rect.left)+'px';
+  panel.style.top=Math.round(rect.bottom+2)+'px';
+  panel.style.width=Math.max(220,Math.round(rect.width))+'px';
+  /* z فوق أعلى طبقة ظاهرة فعلاً (نافذة F3، شاشة الدفع، أي حوار) مهما كان مصدر z-index */
+  let __top=__modalTopZ;
+  try{ document.querySelectorAll('.modal.show,.payment-open,.ui-dialog-overlay').forEach(m=>{const z=parseInt(getComputedStyle(m).zIndex,10); if(z&&z>__top)__top=z;}); }catch(_e){}
+  __modalTopZ=__top;
+  panel.style.zIndex=String(++__modalTopZ); /* فوق نافذة F3 وأي نافذة مفتوحة */
+  panel.innerHTML='<input class="inlinesel-search" placeholder="بحث…"><div class="inlinesel-list"></div>';
+  document.body.appendChild(panel);
+  const search=panel.querySelector('.inlinesel-search');
+  const list=panel.querySelector('.inlinesel-list');
+  const st={filtered:opts,index:Math.max(0,opts.findIndex(o=>o.value===sel.value))};
+  function render(){
+    const raw=search.value;
+    st.filtered=opts.filter(o=>smartMatch(raw,[o.text,o.value]));
+    if(st.index>=st.filtered.length) st.index=st.filtered.length-1;
+    if(st.index<0) st.index=0;
+    list.innerHTML=st.filtered.map((o,i)=>`<div class="inlinesel-opt${i===st.index?' active':''}${o.value===sel.value?' chosen':''}" data-i="${i}">${esc(o.text)}</div>`).join('')||'<div class="inlinesel-empty">لا توجد نتائج</div>';
+    const act=list.querySelector('.inlinesel-opt.active'); if(act) act.scrollIntoView({block:'nearest'});
+  }
+  function choose(i){
+    const o=st.filtered[i]; if(!o) return;
+    if(![...sel.options].some(x=>x.value===String(o.value))){ const n=document.createElement('option'); n.value=String(o.value); n.textContent=o.text; sel.appendChild(n); }
+    const changed=String(sel.value)!==String(o.value);
+    sel.value=String(o.value);
+    closeInlineSelectSearch();
+    if(changed||true) sel.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  search.addEventListener('input',()=>{st.index=0;render();});
+  search.addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();st.index=Math.min(st.filtered.length-1,st.index+1);render();}
+    else if(e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();st.index=Math.max(0,st.index-1);render();}
+    else if(e.key==='Enter'){e.preventDefault();e.stopPropagation();choose(st.index);}
+    else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeInlineSelectSearch();}
+  });
+  list.addEventListener('mousedown',e=>{const o=e.target.closest('.inlinesel-opt'); if(o){e.preventDefault();choose(Number(o.dataset.i));}});
+  __inlineSel={panel,sel};
+  render();
+  /* لو تجاوز أسفل الشاشة: اقلبه فوق الحقل */
+  const pr=panel.getBoundingClientRect();
+  if(pr.bottom>window.innerHeight-8) panel.style.top=Math.max(8,Math.round(rect.top-pr.height-2))+'px';
+  setTimeout(()=>{ try{ search.focus(); }catch(_e){} },10);
+  document.addEventListener('mousedown',__inlineOutside,true);
+  window.addEventListener('scroll',closeInlineSelectSearch,true);
+  window.addEventListener('resize',closeInlineSelectSearch,true);
 }
 
 /* (20261023) حجاب خلف دُرج القائمة على الهاتف/التابلت: لمسه يغلق الدُرج.
