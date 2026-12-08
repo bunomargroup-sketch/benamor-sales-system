@@ -23,7 +23,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="app.css?v=20261208-1452">
+<link rel="stylesheet" href="app.css?v=20261208-1828">
 </head>
 <body class="auth-locked">
   <header>
@@ -679,7 +679,10 @@
             <p class="mini">اكتب كود المنتج أو جزء من الاسم في خانة اختيار المنتج، ثم اختر المنتج من القائمة ليتم تعبئة الاسم وسعر الشراء تلقائيًا. يمكنك أيضًا كتابة منتج جديد يدويًا.</p>
             <div class="form" style="margin-top:12px">
               <div><label>خصم</label><input id="purchaseDiscount" type="text" inputmode="decimal" value="0" oninput="updatePurchaseTotal()"></div>
-              <div class="totalBox"><span>إجمالي الفاتورة</span><b id="purchaseTotal">0.00</b></div>
+              <div><label>تكاليف إضافية <span class="mini">(نقل / عملة…)</span></label><input id="purchaseExtraCost" type="text" inputmode="decimal" value="0" oninput="updatePurchaseTotal()" title="مبلغ يُوزَّع بالتساوي حسب الكمية على أصناف الفاتورة فيرفع تكلفتها — لا يُضاف لدين المورد"></div>
+              <div style="grid-column:1/-1"><input id="purchaseExtraNote" placeholder="وصف التكلفة الإضافية (اختياري): نقل، فرق عملة…" style="width:100%"></div>
+              <div class="mini" id="purchaseExtraHint" style="grid-column:1/-1;display:none;border:1px dashed var(--border);border-radius:10px;padding:8px 10px"></div>
+              <div class="totalBox"><span>المستحق للمورد</span><b id="purchaseTotal">0.00</b></div>
               <!-- (0145) الدفعة المضمَّنة التاريخية: تظهر فقط عند تعديل فاتورة عليها دفعة مسجَّلة داخلها -->
               <div id="purchaseEmbeddedPayWrap" style="display:none;grid-column:1/-1;border:1px dashed var(--border);border-radius:10px;padding:8px 10px;background:color-mix(in srgb,var(--blue) 4%,transparent)">
                 <div class="mini" style="font-weight:800">💳 دفعة مسجَّلة داخل هذه الفاتورة (شكل تاريخي)</div>
@@ -2177,6 +2180,6 @@ window.BarcodeCam = {
 
 </script>
 <!-- BCAM:END -->
-<script src="app.js?v=20261208-1452"></script>
+<script src="app.js?v=20261208-1828"></script>
 </body>
 </html>

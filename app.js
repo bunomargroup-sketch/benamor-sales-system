@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261208-1452';
+const APP_BUILD='b20261208-1828';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -856,7 +856,11 @@ function applySaleLocally(saleId, body, items, paymentsForRpc){
 /* مرآة post_purchase_transaction */
 function applyPurchaseLocally(saved, body, items, payment){
   purchases.unshift({...body,id:saved.id,purchase_no:saved.purchase_no,created_at:new Date().toISOString()});
-  items.forEach(it=>{ purchaseItems.push({...it,purchase_id:saved.id}); localAdjustStock(body.location_id,it.product_code,it.product_name,Number(it.qty||0),'purchase','pos_purchases',saved.id,'فاتورة شراء'); });
+  /* (التكاليف الإضافية) تُخزَّن البنود محلياً بالتكلفة المُنزَّلة — مرآةً للخادم */
+  const extra=Number(body.extra_cost||0);
+  const totalQty=extra>0?items.reduce((a,x)=>a+Number(x.qty||0),0):0;
+  const perUnit=totalQty>0?extra/totalQty:0;
+  items.forEach(it=>{ const landed=Number(it.unit_cost||0)+perUnit; const li={...it,unit_cost:landed,line_total:Number(it.qty||0)*landed,purchase_id:saved.id}; purchaseItems.push(li); localAdjustStock(body.location_id,it.product_code,it.product_name,Number(it.qty||0),'purchase','pos_purchases',saved.id,'فاتورة شراء'); });
   ledger.unshift({supplier_id:body.supplier_id,entry_date:body.purchase_date,entry_type:'purchase',/* (0125) رقم النظام أولاً ثم رقم المورد */description:saved.purchase_no?`فاتورة شراء رقم ${saved.purchase_no}`:(body.invoice_no?`فاتورة شراء رقم ${body.invoice_no}`:'فاتورة شراء'),debit:0,credit:Number(body.total),reference_table:'pos_purchases',reference_id:saved.id,created_at:new Date().toISOString()});
   if(Number(body.paid_amount)>0){
     ledger.unshift({supplier_id:body.supplier_id,entry_date:body.purchase_date,entry_type:'payment',description:'دفعة على فاتورة شراء',debit:Number(body.paid_amount),credit:0,reference_table:'pos_purchases',reference_id:saved.id,created_at:new Date().toISOString()});
@@ -5380,11 +5384,12 @@ async function viewPurchaseDetails(id){
     const s=suppliers.find(x=>x.id===p.supplier_id), l=locations.find(x=>x.id===p.location_id);
     q('pvdTitle').textContent=p.purchase_no||String(id).slice(0,8);
     q('pvdMeta').textContent=`${p.purchase_date||''} · المورد: ${s?.name||'—'} · المكان: ${l?.name||'—'} · ${typeLabel(p.status)}`;
-    const info=[['رقم فاتورة الشراء',p.purchase_no],['رقم فاتورة المورد',p.invoice_no],['الإجمالي',money(p.total)+' '+APP_CONFIG.currency],['المدفوع للمورد',p.paid_amount!=null?money(p.paid_amount)+' '+APP_CONFIG.currency:null],['طريقة الدفع',p.payment_method?typeLabel(p.payment_method):null],['ملاحظات',p.notes]].filter(x=>x[1]);
+    const __extra=Number(p.extra_cost||0);
+    const info=[['رقم فاتورة الشراء',p.purchase_no],['رقم فاتورة المورد',p.invoice_no],['المستحق للمورد',money(p.total)+' '+APP_CONFIG.currency],(__extra>0?['تكاليف إضافية موزّعة'+(p.extra_cost_note?' ('+p.extra_cost_note+')':''),money(__extra)+' '+APP_CONFIG.currency]:[null,null]),['المدفوع للمورد',p.paid_amount!=null?money(p.paid_amount)+' '+APP_CONFIG.currency:null],['طريقة الدفع',p.payment_method?typeLabel(p.payment_method):null],['ملاحظات',p.notes]].filter(x=>x[1]);
     q('pvdBody').innerHTML=`<table style="width:100%"><thead><tr>${info.map(x=>`<th>${x[0]}</th>`).join('')}</tr></thead><tbody><tr>${info.map(x=>`<td>${esc(String(x[1]))}</td>`).join('')}</tr></tbody></table>
       <table style="width:100%;margin-top:12px"><thead><tr><th>الكود</th><th>الاسم</th><th>العلامة التجارية</th><th>الموديل</th><th>الكمية</th><th>سعر الشراء</th><th>الإجمالي</th></tr></thead><tbody>${
         (items||[]).map(it=>`<tr><td class="ltr">${esc(it.product_code||'')}</td><td>${esc(it.product_name||'')}</td>${itemBMCells(it.product_code)}<td>${money(it.qty)}</td><td>${money(it.unit_cost)}</td><td><b>${money(it.line_total)}</b></td></tr>`).join('') || '<tr><td colspan="7">لا توجد أصناف.</td></tr>'
-      }</tbody></table>${purchaseReturnsSectionHtml(id)}`;
+      }</tbody></table>${__extra>0?`<p class="mini" style="margin:6px 0 0">سعر الشراء المعروض يشمل حصّة كل صنف من التكاليف الإضافية الموزّعة (${money(__extra)} ${APP_CONFIG.currency}).</p>`:''}${purchaseReturnsSectionHtml(id)}`;
     q('pvdModal').classList.add('show'); modalToTop(q('pvdModal'));
   }catch(e){toast('خطأ: '+friendlyError(e),'error');}
   finally{showLoading(false);}
@@ -8394,12 +8399,25 @@ function getPurchaseItems(){
   }).filter(x=>x.product_name && x.qty>0);
 }
 function updatePurchaseTotal(){
-  let subtotal=0;
+  let subtotal=0, totalQty=0;
   [...q('purchaseItemsBody').querySelectorAll('tr')].forEach(tr=>{
-    const qty=Number(tr.querySelector('.pi-qty').value||0); const cost=moneyVal(tr.querySelector('.pi-cost').value); updatePurchaseCostColor(tr); const line=qty*cost; subtotal+=line;
+    const qty=Number(tr.querySelector('.pi-qty').value||0); const cost=moneyVal(tr.querySelector('.pi-cost').value); updatePurchaseCostColor(tr); const line=qty*cost; subtotal+=line; totalQty+=qty;
     tr.querySelector('.pi-line').innerHTML=`<b>${money(line)}</b>`;
   });
-  const discount=moneyVal(q('purchaseDiscount').value); q('purchaseTotal').textContent=money(Math.max(0, subtotal-discount));
+  const discount=moneyVal(q('purchaseDiscount').value);
+  /* المستحق للمورد = الأساسي ناقص الخصم — التكاليف الإضافية لا تُحمَّل عليه */
+  q('purchaseTotal').textContent=money(Math.max(0, subtotal-discount));
+  /* التكاليف الإضافية: توزيع بالتساوي حسب الكمية — عرض توضيحي فقط (الحساب خادمي) */
+  const extra=q('purchaseExtraCost')?moneyVal(q('purchaseExtraCost').value):0;
+  const hint=q('purchaseExtraHint'); if(hint){
+    if(extra>0 && totalQty>0){
+      const per=extra/totalQty;
+      hint.style.display='';
+      hint.innerHTML=`🧮 تُوزَّع التكاليف الإضافية <b>${money(extra)} ${APP_CONFIG.currency}</b> على <b>${totalQty}</b> قطعة = <b>${money(per)}</b> لكل قطعة، فترتفع تكلفة كل صنف بحصّته.<br>تكلفة البضاعة شاملة الإضافات: <b>${money(subtotal+extra)}</b> — المستحق للمورد يبقى <b>${money(Math.max(0,subtotal-discount))}</b> (الإضافات تُدفع لجهة أخرى).`;
+    } else if(extra>0 && totalQty<=0){
+      hint.style.display=''; hint.innerHTML='أضف أصنافاً أولاً حتى تُوزَّع التكاليف الإضافية عليها.';
+    } else hint.style.display='none';
+  }
 }
 /* 0450: updateStock (الشراء) أُزيل — كود ميت غير ذرّي؛ حفظ الشراء يمر عبر
    post_purchase_transaction الذرّي منذ 0047. */
@@ -12134,6 +12152,10 @@ function resetPurchaseForm(){
   q('purchaseForm').reset(); q('purchaseItemsBody').innerHTML=''; if(q('purchaseAutoNo')) q('purchaseAutoNo').value='سيولد تلقائيًا'; setToday();
   q('purchaseSubmitBtn').textContent='حفظ الفاتورة وزيادة المخزون';
   q('purchaseCancelEditBtn').classList.add('hidden');
+  /* (التكاليف الإضافية) إعادة المربّع لوضع الإدخال */
+  if(q('purchaseExtraCost')){ q('purchaseExtraCost').value='0'; q('purchaseExtraCost').disabled=false; q('purchaseExtraCost').title='مبلغ يُوزَّع بالتساوي حسب الكمية على أصناف الفاتورة فيرفع تكلفتها — لا يُضاف لدين المورد'; }
+  if(q('purchaseExtraNote')){ q('purchaseExtraNote').value=''; q('purchaseExtraNote').disabled=false; }
+  if(q('purchaseExtraHint')) q('purchaseExtraHint').style.display='none';
 }
 
 /* ═══════════════ (0074) فاتورة إرجاع مشتريات — مرآة نمط مرتجع المبيعات (0007/0024) ═══════════════ */
@@ -12864,10 +12886,20 @@ async function openPurchaseForEdit(id){
     q('purchaseSupplier').value=p.supplier_id||''; q('purchaseLocation').value=p.location_id||''; q('purchaseDate').value=p.purchase_date||''; if(q('purchaseAutoNo')) q('purchaseAutoNo').value=p.purchase_no||p.id?.slice(0,8)||'';
     q('purchaseInvoiceNo').value=p.invoice_no||''; q('purchaseNotes').value=p.notes||''; q('purchaseDiscount').value=Number(p.discount||0);
     q('purchaseItemsBody').innerHTML='';
+    /* (التكاليف الإضافية) البنود مخزّنة بالتكلفة المُنزَّلة. عند التعديل نعرض
+       سعر المورد الأساسي (ننزع حصة الإضافات) حتى لا يتضخّم دين المورد عند
+       الحفظ — فمسار التعديل لا يعيد توزيع الإضافات. */
+    const pExtra=Number(p.extra_cost||0);
+    const pTotalQty=pExtra>0?rows.reduce((a,x)=>a+Number(x.qty||0),0):0;
+    const pPerUnit=pTotalQty>0?pExtra/pTotalQty:0;
     hydratingPurchaseItems=true;
-    try{ rows.forEach(it=>addPurchaseRow({product_code:it.product_code, product_name:it.product_name, qty:it.qty, unit_cost:it.unit_cost})); }
+    try{ rows.forEach(it=>addPurchaseRow({product_code:it.product_code, product_name:it.product_name, qty:it.qty, unit_cost:Math.max(0,Number(it.unit_cost||0)-pPerUnit)})); }
     finally{ hydratingPurchaseItems=false; }
+    /* المربّع يعرض القيمة القديمة معطّلاً — الإضافات تُدخَل عند الإنشاء فقط */
+    if(q('purchaseExtraCost')){ q('purchaseExtraCost').value=Number(pExtra||0); q('purchaseExtraCost').disabled=true; }
+    if(q('purchaseExtraNote')){ q('purchaseExtraNote').value=p.extra_cost_note||''; q('purchaseExtraNote').disabled=true; }
     updatePurchaseTotal();
+    if(pExtra>0 && q('purchaseExtraHint')){ q('purchaseExtraHint').style.display=''; q('purchaseExtraHint').innerHTML='⚠️ هذه الفاتورة فيها تكاليف إضافية موزّعة ('+money(pExtra)+' '+APP_CONFIG.currency+'). عند حفظ التعديل تُحسب تكلفة الأصناف بسعر المورد فقط (دون إعادة توزيع الإضافات). إن احتجت الإضافات أعِد إدخالها في فاتورة جديدة.'; }
     await loadPurchaseEmbeddedPayment(id);
     q('purchaseSubmitBtn').textContent='حفظ التعديل وتحديث المخزون';
     q('purchaseCancelEditBtn').classList.remove('hidden');
@@ -12927,6 +12959,9 @@ q('purchaseForm').addEventListener('submit', async e=>{
        يُرسل، وبعد الحفظ تفتح نافذة «دفعة للمورد» جاهزة (الجديد فقط) */
     validateAccountingForPurchase(total);
     const body={supplier_id:q('purchaseSupplier').value,location_id:q('purchaseLocation').value,invoice_no:q('purchaseInvoiceNo').value.trim(),purchase_date:q('purchaseDate').value,subtotal,discount,total,paid_amount:0,status:'posted',notes:q('purchaseNotes').value.trim()};
+    /* (التكاليف الإضافية) للفواتير الجديدة فقط — تُوزَّع خادمياً على البنود */
+    const extraCost=q('purchaseExtraCost')?moneyVal(q('purchaseExtraCost').value):0;
+    if(!editingPurchaseId && extraCost>0){ body.extra_cost=extraCost; body.extra_cost_note=(q('purchaseExtraNote')?.value||'').trim()||null; }
     let purchaseId=editingPurchaseId;
     if(!editingPurchaseId){
       const idem=getDraftKey('purchase');
