@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261209-1424';
+const APP_BUILD='b20261209-1520';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -1455,6 +1455,7 @@ async function loadCore(){
       console.warn('تعذّر تحديث النواة من الخادم — نبقى على البيانات المحفوظة', e);
     }
   }
+  await applySupplierSplitFlags();                 /* (0201) سمة «حسابات لكل فرع» من pos_suppliers */
   buildProductSearchIndex();
   applyCostReference();
   renderProductDatalist(); fillSupplierSelects(); renderStatusBar(); applyPermissions();
@@ -1979,7 +1980,7 @@ const REFRESH_SOURCES={
   stock:            {tabs:['stock','products','stockCount','transfers'],        run:async()=>{ const r=await apiAll('pos_stock','?select=*&order=updated_at.desc,id.asc'); if(r) stock=r; }},
   composites:       {tabs:['composites','products'],                            run:async()=>{ const r=await apiAll('pos_composite_items','?select=*&order=created_at.asc,id.asc'); if(r) compositeItems=r; }},
   cost:             {tabs:['reports','products'],                               run:async()=>{ await loadCostMovements(); applyCostReference(); }}, /* (20261018) حركات التكلفة بدل وجهة النظر القديمة */
-  suppliers:        {tabs:['suppliers','purchases','purchasesList','ledger','payments'],        run:async()=>{ const r=await api('pos_supplier_balances',{qs:'?select=*&order=name.asc'}); if(r){ suppliers=r; fillSupplierSelects(); } }},
+  suppliers:        {tabs:['suppliers','purchases','purchasesList','ledger','payments'],        run:async()=>{ const r=await api('pos_supplier_balances',{qs:'?select=*&order=name.asc'}); if(r){ suppliers=r; await applySupplierSplitFlags(); fillSupplierSelects(); } }},
   supplierLedger:   {tabs:['ledger','suppliers'],                               run:async()=>{ const r=await api('pos_supplier_ledger',{qs:'?select=*&order=entry_date.desc,created_at.desc'}); if(r) ledger=r; }},
   supplierPayments: {tabs:['payments','ledger'],                                run:async()=>{ await fetchSupplierPaymentsList(); }},
   purchases:        {tabs:['purchases','purchasesList','stock','ledger'],                       run:async()=>{ const [a,b]=await Promise.all([apiAll('pos_purchases','?select=*&order=purchase_date.desc,created_at.desc,id.asc'),apiAll('pos_purchase_items','?select=*&order=created_at.desc,id.asc')]); if(a) purchases=a; if(b) purchaseItems=b; }},
@@ -4260,7 +4261,7 @@ function renderSuppliers(){
   const rows=suppliers.filter(s=>!term || (s.name||'').includes(term) || (s.phone||'').includes(term))
     .sort((a,b)=> String(b.created_at||'').localeCompare(String(a.created_at||''))
       || String(a.name||'').localeCompare(String(b.name||''),'ar'));
-  q('suppliersBody').innerHTML = rows.map(s=>`<tr><td><b>${esc(s.name)}</b>${s.per_branch_accounts?' <span class="mini" style="opacity:.7">• حسابات لكل فرع</span>':''}<div class="muted">${esc(s.notes||'')}</div></td><td class="ltr">${esc(s.phone||'')}</td><td><b>${money(s.balance)}</b></td><td>${badgeStatus(s.balance)}</td><td><button class="btn secondary" onclick="openLedger('${String(s.id).replace(/'/g,"\'")}')">كشف الحساب</button></td></tr>`).join('') || '<tr><td colspan="5">لا يوجد موردون بعد.</td></tr>';
+  q('suppliersBody').innerHTML = rows.map(s=>`<tr><td><b>${esc(s.name)}</b>${supplierSplitSet.has(s.id)?' <span class="mini" style="opacity:.7">• حسابات لكل فرع</span>':''}<div class="muted">${esc(s.notes||'')}</div></td><td class="ltr">${esc(s.phone||'')}</td><td><b>${money(s.balance)}</b></td><td>${badgeStatus(s.balance)}</td><td><button class="btn secondary" onclick="openLedger('${String(s.id).replace(/'/g,"\'")}')">كشف الحساب</button></td></tr>`).join('') || '<tr><td colspan="5">لا يوجد موردون بعد.</td></tr>';
 }
 /* (0201) تبديل «حسابات منفصلة لكل فرع» — حالة خاصة، مدير فقط، عبر RPC ذرّية موثّقة الصلاحية */
 async function toggleSupplierBranchAccounts(id, on){
@@ -4273,6 +4274,7 @@ async function toggleSupplierBranchAccounts(id, on){
     showLoading(true);
     await rpc('pos_set_supplier_branch_accounts',{p_supplier_id:id,p_enabled:!!on,p_user_identifier:appUser?.identifier||null});
     s.per_branch_accounts=!!on;
+    if(on) supplierSplitSet.add(id); else supplierSplitSet.delete(id);
     toast(on?'تم التفعيل — حسابات منفصلة لكل فرع':'تم الدمج في حساب واحد موحّد');
     renderSuppliers();
     if(q('ledgerSupplier')?.value===id) renderLedger();
@@ -5221,8 +5223,16 @@ function supplierLedgerBranches(sid){
   return [...set];
 }
 /* (0201) «حسابات منفصلة لكل فرع» تعيين يدوي لحالة خاصة فقط — ليس كشفاً تلقائياً.
-   الافتراضي: المورّد حساب واحد موحّد. */
-function supplierIsSplit(sid){ return (suppliers.find(s=>s.id===sid)?.per_branch_accounts)===true; }
+   الافتراضي: المورّد حساب واحد موحّد. تُقرأ السمة مباشرة من pos_suppliers (العرض
+   pos_supplier_balances لا يُعرّضها — تعذّر create-or-replace على العرض الحيّ). */
+let supplierSplitSet=new Set();
+async function applySupplierSplitFlags(){
+  try{
+    const r=await api('pos_suppliers',{qs:'?select=id,per_branch_accounts'});
+    if(Array.isArray(r)) supplierSplitSet=new Set(r.filter(x=>x.per_branch_accounts===true).map(x=>x.id));
+  }catch(e){ console.warn('سمة «حسابات لكل فرع» غير متاحة — شغّل supabase-pos-supplier-branch-accounts.sql', e); }
+}
+function supplierIsSplit(sid){ return supplierSplitSet.has(sid) || (suppliers.find(s=>s.id===sid)?.per_branch_accounts)===true; }
 function resolveSupplierPaymentBranch(sid, picked, fallbackLoc){
   /* مورّد عادي (حساب واحد): الدفعات موحّدة بلا فرع — لا مطالبة إطلاقاً */
   if(!supplierIsSplit(sid)) return {branch:'', need:false};
@@ -14686,7 +14696,7 @@ const CTX_BUILDERS={
       {label:'كشف الحساب',icon:'ti-file-analytics',action:()=>openLedger(id)},
       {label:'تسجيل دفعة للمورد',icon:'ti-cash',action:()=>{openTab('payments'); if(q('paymentSupplier'))q('paymentSupplier').value=id;}}];
     if(isManager()){
-      const on=s?.per_branch_accounts===true;
+      const on=supplierSplitSet.has(id);
       items.push({sep:true});
       items.push({label: on?'دمج في حساب واحد موحّد':'حسابات منفصلة لكل فرع (حالة خاصة)', icon: on?'ti-arrows-join':'ti-arrows-split', action:()=>toggleSupplierBranchAccounts(id,!on)});
     }
