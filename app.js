@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261209-1310';
+const APP_BUILD='b20261209-1320';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -3611,6 +3611,34 @@ function renderProducts(){
 
 
 function selectProductRow(code){selectedProductCode=code; renderProducts()}
+/* (20261209) حذف منتج بأمان — admin/programmer فقط. يرفض الخادم الحذف إذا كان
+   للمنتج أي أثر في السجلات (مبيعات/مشتريات/حركات…). يحتاج تشغيل
+   supabase-pos-delete-product.sql مرة واحدة. */
+async function deleteProductByCode(code){
+  const p=products.find(x=>String(x.code)===String(code));
+  const nm=p?`${code} — ${p.name||''}`:code;
+  if(!await uiConfirm(`حذف المنتج «${nm}» نهائياً؟\n\nلن يُحذف إذا كان له أي فواتير أو حركات مخزون (حفظاً للسجل).`)) return;
+  if(window.__busy) return; window.__busy=true;
+  try{
+    showLoading(true);
+    await rpc('pos_delete_product',{p_code:String(code),p_user_identifier:appUser?.identifier||null});
+    if(selectedProductCode===code) selectedProductCode=null;
+    await refreshParts(['products','stock','composites','cost']);
+    toast('تم حذف المنتج','success');
+  }catch(err){
+    console.error(err);
+    const m=String(err&&err.message||err||'');
+    if(/Could not find the function|PGRST202|pos_delete_product/i.test(m) && /not find|does not exist|PGRST202/i.test(m))
+      await uiAlert('هذه الميزة تحتاج تشغيل الملف supabase-pos-delete-product.sql مرة واحدة في Supabase ثم إعادة المحاولة.');
+    else if(/PRODUCT_HAS_HISTORY/.test(m)){
+      const d=m.replace(/^[\s\S]*?PRODUCT_HAS_HISTORY:\s*/,'').trim();
+      await uiAlert('تعذّر حذف هذا المنتج لأنه مرتبط بسجلات (حفظاً للتاريخ):\n\n'+d+'\n\nلحذفه يجب أولاً حذف تلك الفواتير/الحركات، أو يمكنني لاحقاً إضافة خيار «إخفاء المنتج» بدل الحذف.');
+    }
+    else if(/PRODUCT_NOT_FOUND/.test(m)) toast('المنتج غير موجود (ربما حُذف مسبقاً).','warn');
+    else if(/ROLE_NOT_ALLOWED|AUTH_REQUIRED|ROLE_NOT_ASSIGNED/.test(m)) toast('ليست لديك صلاحية حذف المنتجات (admin/programmer فقط).','error');
+    else toast('تعذّر حذف المنتج: '+friendlyError(err),'error');
+  }finally{ showLoading(false); window.__busy=false; }
+}
 /* ═══ (المهمة ٢) نافذة المنتج + شريط الإجراءات + فلاتر ═══ */
 function openProductModal(){q("productModal").classList.add("show"); ['newBrand','newModel','newColor'].forEach(id=>{const e=q(id); if(e) e.value='';}); setTimeout(()=>{q("productCode")?.focus(); updateProductFormMargin();},60)}
 function closeProductModal(){q("productModal").classList.remove("show")}
@@ -14562,7 +14590,8 @@ const CTX_BUILDERS={
         : [{label:'تحويل إلى منتج مركّب',icon:'ti-package',action:()=>{convertToComposite(code)}}]),
       {label:'إضافة إلى فاتورة بيع',icon:'ti-shopping-cart-plus',action:()=>{if(!p)return; openTab('sales'); addOrIncrementSaleProduct(p,1); toast('تمت إضافة المنتج إلى فاتورة البيع');}},
       {sep:true},
-      {label:'إنشاء جرد بهذا الصنف',icon:'ti-clipboard-check',action:()=>startProductCount(code)}];
+      {label:'إنشاء جرد بهذا الصنف',icon:'ti-clipboard-check',action:()=>startProductCount(code)},
+      ...(isManager()?[{sep:true},{label:'🗑 حذف المنتج',icon:'ti-trash',action:()=>deleteProductByCode(code)}]:[])];
   },
   salePickerBody(tr){const code=(tr.children[0]?.querySelector('b')?.textContent||tr.children[0]?.innerText||'').split(/\s+/)[0].trim(); if(!code) return []; const p=products.find(x=>String(x.code||'').toLowerCase()===String(code).toLowerCase());
     return [{head:p?`${code} — ${p.name||''}`:code},
