@@ -33,7 +33,7 @@
     .icon-btn{width:38px;height:38px;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:19px}
     .icon-btn:hover{background:rgba(255,255,255,.2)}
     .wrap{max-width:1320px;margin:20px auto;padding:0 16px;display:grid;grid-template-columns:260px 1fr;gap:18px}
-    nav{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:10px;box-shadow:var(--shadow);height:max-content;position:sticky;top:86px}
+    nav{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:10px;box-shadow:var(--shadow);height:max-content;max-height:calc(100dvh - var(--sticky-top, 86px) - 14px);overflow-y:auto;overscroll-behavior:contain;position:sticky;top:86px}
     nav button{width:100%;border:0;background:transparent;color:var(--muted);font-weight:600;text-align:right;padding:11px 12px;border-radius:12px;cursor:pointer;margin:2px 0;font-size:14px;display:flex;align-items:center;justify-content:flex-start;gap:10px;font-family:inherit;transition:background .15s ease,color .15s ease}
     nav button i{font-size:19px;line-height:1;color:currentColor;opacity:.9;min-width:20px;text-align:center}
     nav button span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
@@ -97,7 +97,7 @@
 
     /* ===== Advanced reports ===== */
     .seg{display:flex;flex-wrap:wrap;gap:6px}.seg-btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border);background:var(--card);color:var(--muted);font-family:inherit;font-weight:800;font-size:13.5px;padding:9px 14px;border-radius:11px;cursor:pointer;transition:all .14s ease}.seg-btn i{font-size:17px}.seg-btn:hover{background:var(--hover);color:var(--text);border-color:color-mix(in srgb,var(--blue) 30%,var(--border))}.seg-btn.active{background:var(--primary-grad);color:#fff;border-color:transparent;box-shadow:0 3px 10px color-mix(in srgb,var(--blue) 32%,transparent)}.seg-btn.active i{color:#fff}.report-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.profit-positive{color:var(--good);font-weight:800}.profit-negative{color:var(--bad);font-weight:800}@media(max-width:900px){.report-kpi{grid-template-columns:1fr 1fr}}
-    @media(max-width:900px){.product-workbench{grid-template-columns:1fr}.quick-board{grid-template-columns:1fr}.quick-grid{grid-template-columns:1fr 1fr}.picker-grid{grid-template-columns:1fr}.wrap{grid-template-columns:1fr}nav{position:static;display:grid;grid-template-columns:repeat(2,1fr)}.cards,.form{grid-template-columns:1fr}header{position:static}.top{align-items:flex-start;flex-direction:column}table{font-size:13px}.table-scroll{overflow:auto}}
+    @media(max-width:900px){.product-workbench{grid-template-columns:1fr}.quick-board{grid-template-columns:1fr}.quick-grid{grid-template-columns:1fr 1fr}.picker-grid{grid-template-columns:1fr}.wrap{grid-template-columns:1fr}nav{position:static;display:grid;grid-template-columns:repeat(2,1fr);max-height:none;overflow:visible}.cards,.form{grid-template-columns:1fr}header{position:static}.top{align-items:flex-start;flex-direction:column}table{font-size:13px}.table-scroll{overflow:auto}}
   
 
     /* ===== Clear section dividers + stronger readability ===== */

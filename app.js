@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261208-2141';
+const APP_BUILD='b20261209-1310';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -14883,12 +14883,31 @@ function setupLongPickers(){
 /* ═══ قائمة منسدلة قابلة للبحث تُفتح في مكان الحقل (ليست نافذة مستقلة) ═══ */
 let __inlineSel=null;
 function __inlineOutside(e){ if(__inlineSel && !__inlineSel.panel.contains(e.target)) closeInlineSelectSearch(); }
+/* (20261209) التمرير لا يُغلق القائمة: تمرير داخلها يُترك كما هو، وتمرير الصفحة
+   خلفها يُعيد وضعها تحت الحقل فقط (كان يُغلقها فوراً — حتى scrollIntoView الداخلي
+   بعد البحث، فتُغلق لحظة الكتابة). */
+function __inlineReposition(){
+  if(!__inlineSel) return;
+  const {panel,sel}=__inlineSel;
+  const rect=sel.getBoundingClientRect();
+  if(rect.bottom<=0 || rect.top>=window.innerHeight){ closeInlineSelectSearch(); return; } /* الحقل خرج عن الشاشة */
+  panel.style.left=Math.round(rect.left)+'px';
+  panel.style.top=Math.round(rect.bottom+2)+'px';
+  const pr=panel.getBoundingClientRect();
+  if(pr.bottom>window.innerHeight-8) panel.style.top=Math.max(8,Math.round(rect.top-pr.height-2))+'px';
+}
+function __inlineScroll(e){
+  if(!__inlineSel) return;
+  const t=e&&e.target;
+  if(t&&t.nodeType===1 && __inlineSel.panel.contains(t)) return; /* تمرير داخل القائمة نفسها — لا تُغلق */
+  __inlineReposition();
+}
 function closeInlineSelectSearch(){
   if(!__inlineSel) return;
   try{ __inlineSel.panel.remove(); }catch(_e){}
   document.removeEventListener('mousedown',__inlineOutside,true);
-  window.removeEventListener('scroll',closeInlineSelectSearch,true);
-  window.removeEventListener('resize',closeInlineSelectSearch,true);
+  window.removeEventListener('scroll',__inlineScroll,true);
+  window.removeEventListener('resize',__inlineReposition,true);
   const s=__inlineSel.sel; __inlineSel=null;
   try{ s&&s.focus&&s.focus(); }catch(_e){}
 }
@@ -14942,8 +14961,8 @@ function openInlineSelectSearch(sel){
   if(pr.bottom>window.innerHeight-8) panel.style.top=Math.max(8,Math.round(rect.top-pr.height-2))+'px';
   setTimeout(()=>{ try{ search.focus(); }catch(_e){} },10);
   document.addEventListener('mousedown',__inlineOutside,true);
-  window.addEventListener('scroll',closeInlineSelectSearch,true);
-  window.addEventListener('resize',closeInlineSelectSearch,true);
+  window.addEventListener('scroll',__inlineScroll,true);
+  window.addEventListener('resize',__inlineReposition,true);
 }
 
 /* (20261023) حجاب خلف دُرج القائمة على الهاتف/التابلت: لمسه يغلق الدُرج.
