@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261209-1320';
+const APP_BUILD='b20261209-1333';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -2837,18 +2837,45 @@ function findProductByInput(value){
   }
   return null;
 }
-function fillPurchaseRow(input){
-  const p=findProductByInput(input.value);
-  if(!p) return;
-  if(!p) return;
+/* (20261209) إضافة صنف يدوي في الشراء:
+   ١) لا يُختار منتج تلقائياً بمجرد الكتابة — فقط عند اختيار صريح من القائمة
+      (القيمة بصيغة «الكود | الاسم») أو مطابقة كود حرفية عند مغادرة الحقل. لا
+      مطابقة بالاسم (كانت تلتقط منتجاً اسمه «1» وتضيفه بمجرد كتابة 1).
+   ٢) لا يُكرَّر المنتج في عدة أسطر — إن وُجد في سطر آخر تُزاد كميته ويُحذف السطر. */
+function mergePurchaseDuplicateRows(currentTr, productCode){
+  const rows=[...q('purchaseItemsBody').querySelectorAll('tr')];
+  const existing=rows.find(tr=>tr!==currentTr && String(tr.querySelector('.pi-code')?.value||'').split('|')[0].trim().toLowerCase()===String(productCode||'').toLowerCase());
+  if(!existing) return false;
+  const exQty=existing.querySelector('.pi-qty');
+  const curQty=currentTr.querySelector('.pi-qty');
+  exQty.value=Number(exQty.value||0)+Number(curQty?.value||1);
+  currentTr.remove();
+  updatePurchaseTotal();
+  try{ exQty.focus(); }catch(_e){}
+  toast('المنتج موجود مسبقاً في الفاتورة — زيدت الكمية في سطره','success');
+  return true;
+}
+function fillPurchaseRow(input, ev){
+  const tr=input.closest('tr'); if(!tr) return;   /* سطر أُزيل بعد الدمج — نتجاهل حدث change اللاحق */
+  const raw=(input.value||'').trim();
+  if(!raw) return;
+  let p=null;
+  if(raw.includes('|')){                           /* اختيار صريح من القائمة: «الكود | الاسم» */
+    const code=raw.split('|')[0].trim().toLowerCase();
+    p=products.find(x=>String(x.code||'').toLowerCase()===code)||null;
+  } else if(ev==='change'){                         /* مغادرة الحقل: نقبل مطابقة كود حرفية فقط */
+    const low=raw.toLowerCase();
+    p=products.find(x=>String(x.code||'').toLowerCase()===low)||null;
+  }
+  if(!p) return;                                    /* كتابة جزئية/اسم: لا اختيار تلقائي */
   /* (0132) قاعدة الشراء: المركّب لا يُشترى ذاته — تُشترى مكوّناته (الخادم يرفض أيضاً) */
   if(String(p.code||'') && compositeItems.some(ci=>String(ci.composite_code).toLowerCase()===String(p.code).toLowerCase())){
     toast('«'+p.code+'» منتج مركّب (طقم يُركَّب داخلياً) — لا يُشترى ذاته. أضف مكوّناته بدلاً منه','warn');
     input.value='';
-    const tr=input.closest('tr'); if(tr){const n=tr.querySelector('.pi-name'); if(n){n.value='';n.title='';}}
+    const n=tr.querySelector('.pi-name'); if(n){n.value='';n.title='';}
     return;
   }
-  const tr=input.closest('tr');
+  if(mergePurchaseDuplicateRows(tr,p.code)) return; /* موجود في سطر آخر ⇒ زيادة كمية بدل تكرار */
   tr.querySelector('.pi-code').value=p.code||'';
   { const _n=tr.querySelector('.pi-name'); _n.value=p.name||''; _n.title=p.name||''; }  /* (0082) الاسم كاملاً في التلميح */
   tr.querySelector('.pi-cost').value=Number(p.purchase_price||0);
@@ -8434,7 +8461,7 @@ function addPurchaseRow(item={}){
   const p=item.product_code?productByCode(item.product_code):null;
   const oldCost=Number(item.old_cost ?? p?.purchase_price ?? item.unit_cost ?? 0);
   tr.dataset.oldCost=oldCost;
-  tr.innerHTML=`<td><input class="pi-code ltr" list="productsDatalist" value="${esc(item.product_code||'')}" placeholder="اكتب الكود أو الاسم" oninput="fillPurchaseRow(this)" onchange="fillPurchaseRow(this)"></td><td><textarea class="pi-name" readonly tabindex="-1" required title="${esc(item.product_name||'')}" placeholder="يتم تعبئته من المنتج">${esc(item.product_name||'')}</textarea></td><td class="pi-brand line-attr"></td><td class="pi-model line-attr ltr"></td><td><input class="pi-qty" type="number" step="1" min="1" value="${item.qty||1}" oninput="updatePurchaseTotal()"></td><td><input class="pi-cost" type="text" inputmode="decimal" value="${item.unit_cost||0}" onfocus="this.select()" oninput="updatePurchaseTotal()"><div class="mini pi-cost-note"></div></td><td class="pi-line"><b>0.00</b></td><td><button type="button" class="btn danger" onclick="this.closest('tr').remove();updatePurchaseTotal()">حذف</button></td>`;
+  tr.innerHTML=`<td><input class="pi-code ltr" list="productsDatalist" value="${esc(item.product_code||'')}" placeholder="اكتب الكود أو الاسم" oninput="fillPurchaseRow(this,'input')" onchange="fillPurchaseRow(this,'change')"></td><td><textarea class="pi-name" readonly tabindex="-1" required title="${esc(item.product_name||'')}" placeholder="يتم تعبئته من المنتج">${esc(item.product_name||'')}</textarea></td><td class="pi-brand line-attr"></td><td class="pi-model line-attr ltr"></td><td><input class="pi-qty" type="number" step="1" min="1" value="${item.qty||1}" oninput="updatePurchaseTotal()"></td><td><input class="pi-cost" type="text" inputmode="decimal" value="${item.unit_cost||0}" onfocus="this.select()" oninput="updatePurchaseTotal()"><div class="mini pi-cost-note"></div></td><td class="pi-line"><b>0.00</b></td><td><button type="button" class="btn danger" onclick="this.closest('tr').remove();updatePurchaseTotal()">حذف</button></td>`;
   q('purchaseItemsBody').appendChild(tr); fillLineAttrs(tr,productByCode(item.product_code)); updatePurchaseCostColor(tr); updatePurchaseTotal();
 }
 function updatePurchaseCostColor(tr){
@@ -8449,9 +8476,11 @@ function updatePurchaseCostColor(tr){
 function getPurchaseItems(){
   return [...q('purchaseItemsBody').querySelectorAll('tr')].map(tr=>{
     let code=tr.querySelector('.pi-code').value.trim(); let name=tr.querySelector('.pi-name').value.trim();
-    const picked=findProductByInput(code);
-    if(picked){ code=picked.code||code; if(!name) name=picked.name||name; }
     if(code.includes('|')) code=code.split('|')[0].trim();
+    /* (20261209) عند الحفظ نحلّ بالكود/الباركود الحرفي فقط — لا بالاسم، كي لا
+       يتحوّل نص مكتوب مثل «1» إلى منتج اسمه «1» لم يختره المستخدم. */
+    const picked=findProductByCodeOrBarcode(code);
+    if(picked){ code=picked.code||code; if(!name) name=picked.name||name; }
     const qty=Number(tr.querySelector('.pi-qty').value||0); const unit_cost=moneyVal(tr.querySelector('.pi-cost').value);
     return {product_code:code||name, product_name:name, qty, unit_cost, line_total:qty*unit_cost};
   }).filter(x=>x.product_name && x.qty>0);
