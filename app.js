@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261209-1520';
+const APP_BUILD='b20261214-1753';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -3565,6 +3565,29 @@ function markProductSortHeaders(){
   });
 }
 
+/* (20261214) فلترة وفرز قائمة المنتجات — مصدر واحد يستعمله العرض والطباعة PDF
+   معاً، حتى تطبع نفس ما تُظهره الشاشة (كل المطابق للفلاتر، لا المحدود بـ«إظهار المزيد»). */
+function getProductsForView(){
+  const term=(q('productSearch')?.value||'').trim().toLowerCase();
+  const cat=q('productCategoryFilter')?.value||'', brand=q('productBrandFilter')?.value||'', color=q('productColorFilter')?.value||'', supplier=q('productSupplierFilter')?.value||'';
+  if(products.length && products[0]._hay===undefined) buildProductSearchIndex();
+  let rows, smartParsed=null;
+  if(term){
+    smartParsed=smartParseQuery(term);
+    if(smartParsed){ rows=smartFilterProducts(smartParsed); }
+    else{ rows=products.filter(p=>(!cat||categoryMatches(p.category,cat))&&(!brand||p.brand===brand)&&(!color||p.color===color)&&(!supplier||p.supplier_name===supplier)); }
+    if(cat)rows=rows.filter(p=>categoryMatches(p.category,cat));
+    if(brand)rows=rows.filter(p=>p.brand===brand);
+    if(color)rows=rows.filter(p=>p.color===color);
+    if(supplier)rows=rows.filter(p=>p.supplier_name===supplier);
+  }else{
+    rows=products.filter(p=>(!cat||categoryMatches(p.category,cat))&&(!brand||p.brand===brand)&&(!color||p.color===color)&&(!supplier||p.supplier_name===supplier));
+  }
+  const extraLines=extraSearchTerms('productExtraSearch');
+  if(extraLines.length) rows=rows.filter(p=>extraLines.every(t=>smartMatch(t,productSearchFields(p))));
+  rows=sortProductsForView(rows, productSortKey, productSortDir);
+  return {rows, smartParsed};
+}
 function renderProducts(){
   const filterDefs=[['productBrandFilter','brand','كل الماركات'],['productColorFilter','color','كل الألوان'],['productSupplierFilter','supplier_name','كل الموردين']];
   filterDefs.forEach(([id,key,label])=>{const el=q(id); if(el && !el.dataset.ready){const vals=[...new Set(products.map(p=>p[key]).filter(Boolean))].sort(); el.innerHTML=`<option value="">${label}</option>`+vals.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join(''); el.dataset.ready='1';}});
@@ -3576,34 +3599,10 @@ function renderProducts(){
     }
     if(el&&el.value && ![...el.options].some(o=>o.value===el.value)) el.value='';
   }
-  const term=(q('productSearch')?.value||'').trim().toLowerCase();
-  const cat=q('productCategoryFilter')?.value||'', brand=q('productBrandFilter')?.value||'', color=q('productColorFilter')?.value||'', supplier=q('productSupplierFilter')?.value||'';
+  const cat=q('productCategoryFilter')?.value||'';
   renderProductCategoryTree(cat);
-  if(products.length && products[0]._hay===undefined) buildProductSearchIndex();
-  let rows;
-  let smartParsed=null;
-  if(term){
-    smartParsed=smartParseQuery(term);
-    if(smartParsed&&!smartParsed.isExactCode){
-      rows=smartFilterProducts(smartParsed);
-    }else if(smartParsed&&smartParsed.isExactCode){
-      rows=smartFilterProducts(smartParsed);
-    }else{
-      rows=products.filter(p=>(!cat||categoryMatches(p.category,cat))&&(!brand||p.brand===brand)&&(!color||p.color===color)&&(!supplier||p.supplier_name===supplier));
-    }
-    // Apply dropdown filters on top
-    if(cat)rows=rows.filter(p=>categoryMatches(p.category,cat));
-    if(brand)rows=rows.filter(p=>p.brand===brand);
-    if(color)rows=rows.filter(p=>p.color===color);
-    if(supplier)rows=rows.filter(p=>p.supplier_name===supplier);
-  }else{
-    rows=products.filter(p=>(!cat||categoryMatches(p.category,cat))&&(!brand||p.brand===brand)&&(!color||p.color===color)&&(!supplier||p.supplier_name===supplier));
-  }
-  /* (1959) الأسطر الإضافية: تضييق إضافي — كل سطر يجب أن يتطابق */
-  const extraLines=extraSearchTerms('productExtraSearch');
-  if(extraLines.length) rows=rows.filter(p=>extraLines.every(t=>smartMatch(t,productSearchFields(p))));
-  /* (0157) فرز بمفتاح العمود على نسخة — الافتراضي (بلا عمود) آخر حركة أولاً */
-  rows=sortProductsForView(rows, productSortKey, productSortDir);
+  /* (20261214) الفلترة والفرز من المصدر الموحّد getProductsForView (يستعمله العرض والطباعة) */
+  const {rows, smartParsed}=getProductsForView();
   /* (0170) إعادة العدّ عند تغيّر البحث/الفلترة/الترتيب فقط */
   const viewSig=productViewSignature();
   if(viewSig!==_productViewSig){ _productViewSig=viewSig; productListLimit=productPageSize; }
@@ -3638,6 +3637,26 @@ function renderProducts(){
 
 
 
+/* (20261214) طباعة قائمة المنتجات PDF — كل المطابق للفلاتر الحالية (بحث/تصنيف/ماركة/لون/مورّد)
+   بنفس ترتيب الشاشة، لا المحدود بـ«إظهار المزيد». الأعمدة الموحّدة: الكود·الاسم·العلامة·الموديل + سعر البيع. */
+function printProductsList(){
+  const {rows}=getProductsForView();
+  if(!rows.length){toast('لا توجد منتجات مطابقة للطباعة','warn');return;}
+  const w=window.open('','_blank'); if(!w){toast('المتصفح منع النافذة — اسمح بالنوافذ المنبثقة','warn');return;}
+  const parts=[];
+  const term=(q('productSearch')?.value||'').trim();
+  const cat=q('productCategoryFilter')?.value||'', brand=q('productBrandFilter')?.value||'', color=q('productColorFilter')?.value||'', supplier=q('productSupplierFilter')?.value||'';
+  if(term)parts.push('بحث: '+term);
+  if(cat)parts.push('تصنيف: '+cat);
+  if(brand)parts.push('ماركة: '+brand);
+  if(color)parts.push('لون: '+color);
+  if(supplier)parts.push('مورّد: '+supplier);
+  const filt=parts.length?parts.join(' · '):'كل المنتجات';
+  const today=new Date().toLocaleDateString('ar-LY');
+  const trs=rows.map((p,i)=>`<tr><td>${i+1}</td><td class="code">${esc(p.code)}</td><td>${esc(p.name||'')}</td><td>${esc(p.brand||'')}</td><td>${esc(p.model||'')}</td><td class="num">${money(Number(p.retail_price||0))}</td></tr>`).join('');
+  const html=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>قائمة المنتجات - ${new Date().toISOString().slice(0,10)}</title><style>body{font-family:Tahoma,Arial,sans-serif;margin:0;padding:18px;color:#111}h1{font-size:20px;margin:0 0 4px}.meta{color:#555;font-size:12px;margin-bottom:12px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #999;padding:6px 8px;text-align:right}th{background:#eee}thead{display:table-header-group}tr{page-break-inside:avoid}.code{direction:ltr;text-align:left;font-weight:700}.num{direction:ltr;text-align:center}.bar{position:sticky;top:0;background:#fff;padding:8px 0 12px;display:flex;gap:8px}.pbtn{font:inherit;padding:8px 16px;border:1px solid #1565c0;background:#1565c0;color:#fff;border-radius:8px;cursor:pointer}.pbtn.ghost{background:#fff;color:#333;border-color:#999}@media print{body{padding:0}.bar{display:none}}</style></head><body><div class="bar"><button class="pbtn" onclick="window.print()">🖨 طباعة / حفظ PDF</button><button class="pbtn ghost" onclick="window.close()">إغلاق</button></div><h1>📦 قائمة المنتجات</h1><div class="meta">${rows.length} منتج · ${esc(filt)} · ${today} · بواسطة ${esc(appUser?.identifier||'')}</div><table><thead><tr><th>#</th><th>الكود</th><th>الاسم</th><th>العلامة التجارية</th><th>الموديل</th><th>سعر البيع</th></tr></thead><tbody>${trs}</tbody></table></body></html>`;
+  w.document.write(html); w.document.close();
+}
 function selectProductRow(code){selectedProductCode=code; renderProducts()}
 /* (20261209) حذف منتج بأمان — admin/programmer فقط. يرفض الخادم الحذف إذا كان
    للمنتج أي أثر في السجلات (مبيعات/مشتريات/حركات…). يحتاج تشغيل

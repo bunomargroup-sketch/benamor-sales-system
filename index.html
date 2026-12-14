@@ -23,7 +23,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="app.css?v=20261209-1520">
+<link rel="stylesheet" href="app.css?v=20261214-1753">
 </head>
 <body class="auth-locked">
   <header>
@@ -158,6 +158,7 @@
             <select id="productColorFilter" onchange="renderProducts()"></select>
             <select id="productSupplierFilter" onchange="renderProducts()"></select>
             <button class="btn secondary" type="button" onclick="clearProductFilters()">مسح الفلاتر</button>
+            <button class="btn secondary" type="button" onclick="printProductsList()" title="طباعة كل المنتجات المطابقة للفلاتر الحالية PDF — لا المعروض على الشاشة فقط">🖨 طباعة القائمة / PDF</button>
             <!-- (0157) إرجاع القائمة إلى ترتيبها الافتراضي (آخر حركة أولاً) -->
             <button class="btn secondary hidden" type="button" id="productSortResetBtn" onclick="clearProductSort()" title="إرجاع الترتيب إلى الافتراضي: آخر حركة أولاً">↺ ترتيب افتراضي</button>
             <button class="btn secondary" onclick="loadAll()">تحديث</button>
@@ -2181,6 +2182,6 @@ window.BarcodeCam = {
 
 </script>
 <!-- BCAM:END -->
-<script src="app.js?v=20261209-1520"></script>
+<script src="app.js?v=20261214-1753"></script>
 </body>
 </html>
