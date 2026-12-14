@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261214-1753';
+const APP_BUILD='b20261214-1800';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -3638,11 +3638,50 @@ function renderProducts(){
 
 
 /* (20261214) طباعة قائمة المنتجات PDF — كل المطابق للفلاتر الحالية (بحث/تصنيف/ماركة/لون/مورّد)
-   بنفس ترتيب الشاشة، لا المحدود بـ«إظهار المزيد». الأعمدة الموحّدة: الكود·الاسم·العلامة·الموديل + سعر البيع. */
+   بنفس ترتيب الشاشة، لا المحدود بـ«إظهار المزيد». (تحديث) الأعمدة تتبع الأعمدة الظاهرة
+   فعلاً في الجدول (PRODUCT_COLS ناقص المخفيّة) — فالطباعة مرآةٌ لما يراه المستخدم. */
 function printProductsList(){
   const {rows}=getProductsForView();
   if(!rows.length){toast('لا توجد منتجات مطابقة للطباعة','warn');return;}
+  const hidden=getProductHiddenCols();
+  const cols=PRODUCT_COLS.filter(c=>!hidden.includes(c.id));
+  if(!cols.length){toast('كل الأعمدة مخفية — أظهر عموداً واحداً على الأقل','warn');return;}
   const w=window.open('','_blank'); if(!w){toast('المتصفح منع النافذة — اسمح بالنوافذ المنبثقة','warn');return;}
+  const ltrCols=new Set(['code','barcode']);
+  const numCols=new Set(['cost','purchase','retail','margin','margin_pct','s11','ssr','sjz','total']);
+  /* نصّ عادي لكل عمود (بلا رقائق ملوّنة) يطابق قيم الشاشة */
+  const cellVal=(p,id,isComp)=>{
+    switch(id){
+      case 'code':       return esc(p.code);
+      case 'name':       return esc(pLabel(p.code,p.name))+(isComp?' (مركّب)':'');
+      case 'brand':      return esc(p.brand||'');
+      case 'model':      return esc(p.model||'');
+      case 'color':      return esc(p.color||'');
+      case 'barcode':    return esc(p.barcode||'');
+      case 'supplier':   return esc(p.supplier_name||'');
+      case 'notes':      return esc(p.description||'');
+      case 'category':   return esc(p.category||'');
+      case 'cost':       return money(productCost(p.code));
+      case 'purchase':   return money(p.purchase_price);
+      case 'retail':     return money(p.retail_price);
+      case 'margin':     return money(p._mv!==undefined?p._mv:(Number(p.retail_price||0)-productCost(p.code)));
+      case 'margin_pct': return money(p._mp!==undefined?p._mp:marginOf(p.retail_price,productCost(p.code)))+'%';
+      case 's11':        return isComp?String(getCompositeVStockByBranch(p.code,'stock_11_june')||0):money(liveBranchQty(p.code,'stock_11_june'));
+      case 'ssr':        return isComp?String(getCompositeVStockByBranch(p.code,'stock_sarraj')||0):money(liveBranchQty(p.code,'stock_sarraj'));
+      case 'sjz':        return isComp?String(getCompositeVStockByBranch(p.code,'stock_janzour')||0):money(liveBranchQty(p.code,'stock_janzour'));
+      case 'total':      return isComp?String(getCompositeVirtualStock(p.code)||0):money(liveTotalQty(p.code));
+      default:           return '';
+    }
+  };
+  const headTh='<th>#</th>'+cols.map(c=>`<th>${esc(c.label)}</th>`).join('');
+  const trs=rows.map((p,i)=>{
+    const isComp=isCompositeProduct(p.code);
+    const tds=cols.map(c=>{
+      const cls=ltrCols.has(c.id)?' class="code"':(numCols.has(c.id)?' class="num"':'');
+      return `<td${cls}>${cellVal(p,c.id,isComp)}</td>`;
+    }).join('');
+    return `<tr><td>${i+1}</td>${tds}</tr>`;
+  }).join('');
   const parts=[];
   const term=(q('productSearch')?.value||'').trim();
   const cat=q('productCategoryFilter')?.value||'', brand=q('productBrandFilter')?.value||'', color=q('productColorFilter')?.value||'', supplier=q('productSupplierFilter')?.value||'';
@@ -3653,8 +3692,7 @@ function printProductsList(){
   if(supplier)parts.push('مورّد: '+supplier);
   const filt=parts.length?parts.join(' · '):'كل المنتجات';
   const today=new Date().toLocaleDateString('ar-LY');
-  const trs=rows.map((p,i)=>`<tr><td>${i+1}</td><td class="code">${esc(p.code)}</td><td>${esc(p.name||'')}</td><td>${esc(p.brand||'')}</td><td>${esc(p.model||'')}</td><td class="num">${money(Number(p.retail_price||0))}</td></tr>`).join('');
-  const html=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>قائمة المنتجات - ${new Date().toISOString().slice(0,10)}</title><style>body{font-family:Tahoma,Arial,sans-serif;margin:0;padding:18px;color:#111}h1{font-size:20px;margin:0 0 4px}.meta{color:#555;font-size:12px;margin-bottom:12px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #999;padding:6px 8px;text-align:right}th{background:#eee}thead{display:table-header-group}tr{page-break-inside:avoid}.code{direction:ltr;text-align:left;font-weight:700}.num{direction:ltr;text-align:center}.bar{position:sticky;top:0;background:#fff;padding:8px 0 12px;display:flex;gap:8px}.pbtn{font:inherit;padding:8px 16px;border:1px solid #1565c0;background:#1565c0;color:#fff;border-radius:8px;cursor:pointer}.pbtn.ghost{background:#fff;color:#333;border-color:#999}@media print{body{padding:0}.bar{display:none}}</style></head><body><div class="bar"><button class="pbtn" onclick="window.print()">🖨 طباعة / حفظ PDF</button><button class="pbtn ghost" onclick="window.close()">إغلاق</button></div><h1>📦 قائمة المنتجات</h1><div class="meta">${rows.length} منتج · ${esc(filt)} · ${today} · بواسطة ${esc(appUser?.identifier||'')}</div><table><thead><tr><th>#</th><th>الكود</th><th>الاسم</th><th>العلامة التجارية</th><th>الموديل</th><th>سعر البيع</th></tr></thead><tbody>${trs}</tbody></table></body></html>`;
+  const html=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>قائمة المنتجات - ${new Date().toISOString().slice(0,10)}</title><style>body{font-family:Tahoma,Arial,sans-serif;margin:0;padding:18px;color:#111}h1{font-size:20px;margin:0 0 4px}.meta{color:#555;font-size:12px;margin-bottom:12px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #999;padding:5px 7px;text-align:right}th{background:#eee}thead{display:table-header-group}tr{page-break-inside:avoid}.code{direction:ltr;text-align:left;font-weight:700}.num{direction:ltr;text-align:center}.bar{position:sticky;top:0;background:#fff;padding:8px 0 12px;display:flex;gap:8px}.pbtn{font:inherit;padding:8px 16px;border:1px solid #1565c0;background:#1565c0;color:#fff;border-radius:8px;cursor:pointer}.pbtn.ghost{background:#fff;color:#333;border-color:#999}@media print{body{padding:0}.bar{display:none}}</style></head><body><div class="bar"><button class="pbtn" onclick="window.print()">🖨 طباعة / حفظ PDF</button><button class="pbtn ghost" onclick="window.close()">إغلاق</button></div><h1>📦 قائمة المنتجات</h1><div class="meta">${rows.length} منتج · ${esc(filt)} · ${today} · بواسطة ${esc(appUser?.identifier||'')}</div><table><thead><tr>${headTh}</tr></thead><tbody>${trs}</tbody></table></body></html>`;
   w.document.write(html); w.document.close();
 }
 function selectProductRow(code){selectedProductCode=code; renderProducts()}
