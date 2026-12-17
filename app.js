@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261214-1800';
+const APP_BUILD='b20261217-1453';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -15272,6 +15272,17 @@ function renderStockCount(){
       dateEl.value=String(__scEditing.count_date).slice(0,10);
     }else if(!dateEl.value){
       dateEl.value=today;
+    }
+    /* (0202) تنبيه الجرد بتاريخ قديم: عند التسوية تُحسب الفروق من رصيد ذلك
+       التاريخ لا رصيد اليوم (الخادم post_stock_count_transaction)، فيصبح
+       «المعدود» رصيد الصنف يوم تاريخ الجرد وتتراكم فوقه الحركات اللاحقة. */
+    const _bd=q('scBackdateBanner');
+    if(_bd){
+      const cd=dateEl.value||'';
+      if(cd && cd<today){
+        _bd.style.display='flex';
+        _bd.innerHTML='🗓️ تاريخ الجرد <b>'+esc(cd)+'</b> أقدم من اليوم — عند «تسوية» تُحسب الفروق من <b>رصيد الصنف في ذلك التاريخ</b> لا رصيد اليوم: «المعدود» يصبح رصيد الصنف يوم '+esc(cd)+'، وتتراكم فوقه الحركات اللاحقة. عمودا «المخزون» و«الفرق» أدناه تقديريان (رصيد اليوم) حتى التسوية.';
+      } else { _bd.style.display='none'; _bd.innerHTML=''; }
     }
     dateEl.dataset.ready='1';
   }
