@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261217-1453';
+const APP_BUILD='b20261217-1557';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -11997,7 +11997,31 @@ q('saleForm').addEventListener('submit', async e=>{
   document.querySelectorAll('#salePaymentScreen .btn,.pos-mini-keypad .enter').forEach(b=>b.disabled=true);
   const items=getSaleItems();
   if(!items.length){toast('أضف صنف واحد على الأقل','warn'); window.__busy=false; document.querySelectorAll('#salePaymentScreen .btn,.pos-mini-keypad .enter').forEach(b=>b.disabled=false); return;}
-  const location_id=canSelectSaleBranch() ? q('saleLocation').value : (appUser?.branch_id || q('saleLocation').value); if(q('saleLocation') && location_id) q('saleLocation').value=location_id; if(!location_id){toast('اختر فرع البيع','warn'); window.__busy=false; document.querySelectorAll('#salePaymentScreen .btn,.pos-mini-keypad .enter').forEach(b=>b.disabled=false); return;}
+  /* (0203) فرع الفاتورة لا ينقلب بصمت عند التعديل: الأساس هو فرع الفاتورة
+     الأصلي (originalSale.location_id). المدير وحده يغيّره صراحةً عبر المُنتقي.
+     كان غير المدير يفلت الفرع إلى فرعه هو (appUser.branch_id) فينقلب الفرع
+     ويخالف حرف رقم الفاتورة (INV-J في فرع 11 يونيو يظهر في السراج مثلاً). */
+  let location_id;
+  if(editingSaleId && originalSale && originalSale.location_id){
+    location_id = canSelectSaleBranch() ? (q('saleLocation').value || originalSale.location_id) : originalSale.location_id;
+  } else {
+    location_id = canSelectSaleBranch() ? q('saleLocation').value : (appUser?.branch_id || q('saleLocation').value);
+  }
+  if(q('saleLocation') && location_id) q('saleLocation').value=location_id;
+  if(!location_id){toast('اختر فرع البيع','warn'); window.__busy=false; document.querySelectorAll('#salePaymentScreen .btn,.pos-mini-keypad .enter').forEach(b=>b.disabled=false); return;}
+  /* (0203) تنبيه إن اختلف حرف رقم الفاتورة عن حرف الفرع المختار (تعديل فقط):
+     يكشف الفواتير المنقولة سابقاً، ويمنع نقلاً جديداً دون قصد. */
+  if(editingSaleId){
+    const __invNo=String(q('saleInvoiceNo')?.value||originalSale?.invoice_no||'');
+    const __invLetter=(__invNo.match(/^INV-([A-Za-z]+)-/)||[])[1]||'';
+    const __loc=locations.find(l=>String(l.id)===String(location_id));
+    const __brLetter=__loc?.doc_letter||'';
+    if(__invLetter && __brLetter && __invLetter!==__brLetter){
+      if(!await uiConfirm(`تنبيه: رقم الفاتورة «${__invNo}» يخصّ فرعاً حرفه «${__invLetter}»، لكن الفرع المختار «${__loc?.name||''}» حرفه «${__brLetter}». الحفظ هكذا يجعل رقم الفاتورة لا يطابق فرعها. متابعة؟`)){
+        window.__busy=false; document.querySelectorAll('#salePaymentScreen .btn,.pos-mini-keypad .enter').forEach(b=>b.disabled=false); return;
+      }
+    }
+  }
   /* قسم السراج: البطاقة/الحوالة تتطلب تحديد مواد بناء أو صحية قبل الحفظ */
   if(isSarrajLoc(location_id)){ const __bank=moneyVal(q('saleBankAmount')?.value||0), __card=moneyVal(q('saleCardAmount')?.value||0); if((__bank>0.001||__card>0.001) && !currentSaleSection){ toast('اختر قسم الفاتورة (مواد بناء أو مواد صحية) قبل الحفظ — مطلوب للدفع بالبطاقة/الحوالة في السراج','warn'); openSalePaymentScreen(); updateSaleSectionUI(); window.__busy=false; document.querySelectorAll('#salePaymentScreen .btn,.pos-mini-keypad .enter').forEach(b=>b.disabled=false); return; } }
   updateSaleTotal();
