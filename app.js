@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261217-1557';
+const APP_BUILD='b20261217-2057';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -360,6 +360,31 @@ function uiDialog(opts){
 }
 function uiConfirm(message,opts){ return uiDialog(Object.assign({message:message},opts||{})); }
 function uiAlert(message,opts){ return uiDialog(Object.assign({message:message,alert:true},opts||{})); }
+/* (0203) منتقي خيار واحد من عدة أزرار (للنقل بين الفروع ونحوه) — يرجع value المختار أو null */
+function uiPickOption(opts){
+  opts=opts||{};
+  return new Promise(resolve=>{
+    const ov=document.createElement('div'); ov.className='ui-dialog-overlay';
+    const card=document.createElement('div'); card.className='ui-dialog'; card.setAttribute('role','dialog'); card.setAttribute('aria-modal','true');
+    const title=opts.title||'اختر';
+    const msgHtml=esc(String(opts.message==null?'':opts.message)).replace(/\n/g,'<br>');
+    const btns=(opts.options||[]).map((o,i)=>'<button type="button" class="btn ui-pick-opt" data-i="'+i+'" style="display:block;width:100%;margin:4px 0">'+esc(o.label)+'</button>').join('');
+    card.innerHTML='<div class="ui-dialog-title">'+esc(title)+'</div>'+
+      (msgHtml?'<div class="ui-dialog-msg">'+msgHtml+'</div>':'')+
+      '<div class="ui-dialog-actions" style="flex-direction:column">'+btns+
+      '<button type="button" class="btn secondary ui-dialog-cancel" style="margin-top:6px">إلغاء</button></div>'+
+      '<div class="ui-dialog-hint">Esc · إلغاء</div>';
+    ov.appendChild(card); document.body.appendChild(ov);
+    let done=false;
+    function finish(val){ if(done)return; done=true; document.removeEventListener('keydown',onKey,true); ov.remove(); resolve(val); }
+    function onKey(e){ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); finish(null); } }
+    document.addEventListener('keydown',onKey,true);
+    card.querySelectorAll('.ui-pick-opt').forEach(b=>b.onclick=()=>finish((opts.options||[])[Number(b.dataset.i)]?.value));
+    card.querySelector('.ui-dialog-cancel').onclick=()=>finish(null);
+    ov.addEventListener('mousedown',e=>{ if(e.target===ov) finish(null); });
+    requestAnimationFrame(()=>{ ov.classList.add('show'); try{card.querySelector('.ui-pick-opt')?.focus();}catch(_){} });
+  });
+}
 function friendlyError(err){
   const m=String(err&&err.message||err||'');
   if(/Failed to fetch|NetworkError/i.test(m)) return 'تعذّر الاتصال بالخادم — تحقّق من الإنترنت';
@@ -8433,6 +8458,40 @@ table.items{width:100%;border-collapse:collapse;margin:0 0 18px}
   }catch(err){console.error(err);toast('خطأ في طباعة التحويل: '+err.message)}
 }
 
+/* (0203) نقل فاتورة بيع إلى فرع آخر — للمدير فقط. يستدعي المحرّك الذرّي
+   update_sale_transaction: يعكس مخزون الفرع الحالي ويُخصم من الفرع الجديد،
+   وينقل المدفوعات إلى حسابات الفرع الجديد، بتاريخ الفاتورة، دون كسر حارس
+   الاتساق. يُصلح الفواتير التي تغيّر فرعها خطأً (رقم INV-J في السراج مثلاً).
+   يبقى رقم الفاتورة كما هو. */
+async function moveSaleToBranch(id){
+  if(!isManager()){ toast('نقل الفاتورة للمدير فقط','warn'); return; }
+  const sl=sales.find(s=>String(s.id)===String(id));
+  if(!sl){ toast('لم يتم العثور على الفاتورة','warn'); return; }
+  if(String(sl.status||'')!=='posted'){ toast('يتعذّر نقل فاتورة بحالة '+(sl.status||'—'),'warn'); return; }
+  if(Number(sl.total||0)<0){ toast('لا تُنقل فواتير الاسترداد/الاستبدال بهذه الأداة','warn'); return; }
+  const curName=locations.find(l=>l.id===sl.location_id)?.name||'—';
+  const targets=locations.filter(l=>l.is_sales_location && l.id!==sl.location_id);
+  if(!targets.length){ toast('لا توجد فروع بيع أخرى','warn'); return; }
+  const targetId=await uiPickOption({title:'نقل الفاتورة إلى فرع',message:'الفاتورة «'+(sl.invoice_no||'')+'» حالياً في «'+curName+'».\nاختر الفرع الذي خرجت منه البضاعة فعلاً:',options:targets.map(l=>({label:l.name,value:l.id}))});
+  if(!targetId) return;
+  const target=locations.find(l=>l.id===targetId); if(!target) return;
+  if(!await uiConfirm('تأكيد نقل «'+(sl.invoice_no||'')+'» من «'+curName+'» إلى «'+target.name+'»؟\n\n• يُعاد المخزون إلى «'+curName+'» ويُخصم من «'+target.name+'».\n• تنتقل المدفوعات إلى حسابات «'+target.name+'».\n• بتاريخ الفاتورة '+sl.sale_date+'.\n\nلا تؤكّد إلا إذا كانت البضاعة فعلاً خرجت من «'+target.name+'».')) return;
+  try{
+    showLoading(true);
+    const rows=await api('pos_sale_items',{qs:'?select=*&sale_id=eq.'+id+'&order=created_at.asc'});
+    if(!rows||!rows.length){ toast('الفاتورة بلا أصناف — لا يمكن نقلها','warn'); return; }
+    const items=rows.map(it=>({product_code:it.product_code,product_name:it.product_name,qty:Number(it.qty),unit_price:Number(it.unit_price),line_discount:Number(it.line_discount||0),discount_text:it.discount_text||'',line_total:Number(it.line_total),ref_sale_id:it.ref_sale_id||null}));
+    const pays=(salePayments||[]).filter(p=>String(p.sale_id)===String(id));
+    const payments=pays.map(p=>({payment_method:p.payment_method,amount:Number(p.amount||0),account_id:defaultAccountFor(p.payment_method,target.id),notes:''}));
+    const body={invoice_no:sl.invoice_no,sale_date:sl.sale_date,location_id:target.id,customer_id:sl.customer_id||null,payment_method:sl.payment_method,subtotal:Number(sl.subtotal||0),discount:Number(sl.discount||0),total:Number(sl.total||0),paid_amount:Number(sl.paid_amount||0),balance_due:Number(sl.balance_due||0),status:'posted',notes:sl.notes||'',created_by:sl.created_by||''};
+    await rpc('update_sale_transaction',{p_sale_id:id,p_sale:body,p_items:items,p_payments:payments,p_user_identifier:appUser?.identifier||'',p_keep_original_payments:false});
+    if(sl.section){ rpc('pos_set_sale_section',{p_sale_id:id,p_section:sl.section}).catch(()=>{}); }
+    toast('نُقلت «'+(sl.invoice_no||'')+'» إلى «'+target.name+'»','success');
+    await refreshSalesDomain();
+  }catch(err){ console.error(err); toast('تعذّر نقل الفاتورة: '+friendlyError(err),'error'); }
+  finally{ showLoading(false); }
+}
+
 async function deleteSale(id){
   if(!isManager()){toast('حذف الفواتير للمدير فقط','warn');return;}
   const sl=sales.find(x=>x.id===id); if(!sl){toast('لم يتم العثور على الفاتورة','warn');return;}
@@ -14768,7 +14827,7 @@ const CTX_BUILDERS={
       {label:'مرتجع',icon:'ti-arrow-back-up',action:()=>openSaleReturn(id)},
       {sep:true},
       {label:'تحويل إلى مبدئية',icon:'ti-file-description',action:()=>convertSaleToProforma(id)}];
-    if(isManager()) items.push({sep:true},{label:'حذف الفاتورة (مدير)',icon:'ti-trash',action:()=>deleteSale(id)});
+    if(isManager()) items.push({sep:true},{label:'🔀 نقل إلى فرع آخر (مدير)',icon:'ti-building-store',action:()=>moveSaleToBranch(id)},{label:'حذف الفاتورة (مدير)',icon:'ti-trash',action:()=>deleteSale(id)});
     return items;
   },
   suppliersBody(tr){const id=ctxArg(tr.querySelector('button[onclick^="openLedger"]'),'openLedger'); if(!id) return [];
