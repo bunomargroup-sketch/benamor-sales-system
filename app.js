@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261219-1514';
+const APP_BUILD='b20261219-1801';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -10249,19 +10249,46 @@ function renderFinanceRegisterRows(){
     return `<tr data-ref="${esc(ref)}" data-rid="${esc(rid)}"${clickable?` style="cursor:pointer" onclick="financeRegisterOpenDoc('${esc(ref)}','${esc(rid)}')"`:''}><td>${esc(m.movement_date)}</td><td>${esc(m.account_name)}</td><td>${esc(accLoc)}</td><td>${esc(branch)}</td><td><span class="reg-type t-${esc(String(m.movement_type||'').replace(/[^a-z0-9_]/gi,''))}">${esc(registerTypeLabel(m.movement_type))}</span></td><td class="amount reg-amt-in">${m.direction==='in'?money(m.amount):''}</td><td class="amount reg-amt-out">${m.direction==='out'?money(m.amount):''}</td><td>${esc(m.doc_no||'—')}</td><td>${esc(m.counterparty||'—')}</td><td>${sellerCell(m.user_identifier)}</td>${(()=>{const sc=regRowSection(m);return sc?`<td><span class="chip sect-${sc}">${sc==='building'?'بناء':'صحية'}</span> ${esc(m.notes||'')}</td>`:`<td>${esc(m.notes||'')}</td>`;})()}</tr>`;
   }).join('')||`<tr><td colspan="11">${__secFilter?'لا حركات بهذا القسم ضمن المعروض — جرّب «عرض المزيد».':'لا توجد حركات في هذا النطاق.'}</td></tr>`;
   const t=regTotal||{}, total=Number(t.count||0), loaded=__list.length;
+  const fullyLoaded=regRows.length>=total;
   /* (20261010c) بطاقات كبيرة بدل سطر رمادي صغير — هذه الأرقام هي سبب وجود الشاشة.
-     الألوان من متغيرات السمة (--reg-in/--reg-out) لا hex في العلامة */
+     الألوان من متغيرات السمة (--reg-in/--reg-out) لا hex في العلامة.
+     عند فلترة القسم (السراج): نُعيد حساب الإجماليات من الصفوف المفلترة (كل الصفحات
+     تُحمَّل تلقائياً عند اختيار القسم) بدل إجماليات الخادم للنطاق كاملاً. */
   if(q('regTotals')){
-    const net=Number(t.net||0);
-    q('regTotals').innerHTML=
-      `<div class="reg-stat reg-in"><span class="lbl">إجمالي الداخل</span><b>${money(t.total_in||0)}</b></div>`+
-      `<div class="reg-stat reg-out"><span class="lbl">إجمالي الخارج</span><b>${money(t.total_out||0)}</b></div>`+
+    let tin, tout, net, cnt, secBadge='';
+    if(__secFilter){
+      tin=0; tout=0;
+      __list.forEach(m=>{ const a=Number(m.amount||0); if(m.direction==='in') tin+=a; else if(m.direction==='out') tout+=a; });
+      net=tin-tout; cnt=loaded;
+      const secName=__secFilter==='building'?'مواد بناء':'مواد صحية';
+      secBadge=`<div class="reg-stat sect-${__secFilter}"><span class="lbl">القسم</span><b>${secName}${fullyLoaded?'':' …'}</b></div>`;
+    } else {
+      tin=Number(t.total_in||0); tout=Number(t.total_out||0); net=Number(t.net||0); cnt=total;
+    }
+    q('regTotals').innerHTML= secBadge+
+      `<div class="reg-stat reg-in"><span class="lbl">إجمالي الداخل</span><b>${money(tin)}</b></div>`+
+      `<div class="reg-stat reg-out"><span class="lbl">إجمالي الخارج</span><b>${money(tout)}</b></div>`+
       `<div class="reg-stat reg-net${net<0?' neg':''}"><span class="lbl">الصافي</span><b>${money(net)}</b></div>`+
-      `<div class="reg-stat reg-count"><span class="lbl">عدد الحركات</span><b>${total}</b></div>`;
+      `<div class="reg-stat reg-count"><span class="lbl">عدد الحركات</span><b>${cnt}</b></div>`;
   }
   if(q('regFilterSummary')) q('regFilterSummary').textContent=registerFilterSummaryText();
-  if(q('regMoreBtn')) q('regMoreBtn').classList.toggle('hidden',loaded>=total);
-  if(q('regCount')) q('regCount').textContent=__secFilter?`المعروض ${loaded} (مفلتر حسب القسم — على الصفحات المحمّلة؛ الإجماليات أعلاه للكل)`:`المعروض ${loaded} من ${total}`;
+  if(q('regMoreBtn')) q('regMoreBtn').classList.toggle('hidden',regRows.length>=total);
+  if(q('regCount')) q('regCount').textContent=__secFilter?(fullyLoaded?`المعروض ${loaded} حركة للقسم — الإجماليات كاملة لهذا القسم`:`جارٍ تحميل كل الصفحات لحساب إجمالي القسم…`):`المعروض ${loaded} من ${total}`;
+}
+/* عند اختيار قسم السراج: نحمّل كل الصفحات ونصنّف الفواتير القديمة ثم نُعيد الحساب
+   حتى تعكس البطاقات إجمالي القسم كاملاً (لا الصفحات المحمّلة فقط). */
+async function onRegSectionChange(){
+  const sec=q('regSection')?.value||'';
+  renderFinanceRegisterRows(); /* استجابة فورية */
+  if(!sec) return;
+  try{ showLoading(true); await loadAllRegisterPages(); await enrichRegisterSections(); }
+  catch(e){ console.warn('section totals load failed',e); }
+  finally{ showLoading(false); renderFinanceRegisterRows(); }
+}
+async function loadAllRegisterPages(){
+  const need=Number((regTotal||{}).count||0);
+  let guard=0;
+  while(regRows.length<need && guard<500){ guard++; await loadFinanceRegister(false); }
 }
 /* (0127) فتح المستند الأصلي من سطر السجل — سجلٌ بلا فتح مستند يثير أسئلة فقط */
 const FINANCE_REGISTER_DOC_OPEN={
