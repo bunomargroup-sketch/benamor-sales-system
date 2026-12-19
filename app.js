@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261219-1801';
+const APP_BUILD='b20261219-2022';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -14276,6 +14276,7 @@ function prepareDailyCashTransfer(){
 
 function showReport(name){
   currentReport=name;
+  if(name==='purchaseprofit'){ __soldTotalsCache=null; __soldTotalsMissing=false; }  /* تحديث المباع من دفتر المخزون عند كل فتح */
   document.querySelectorAll('.rep-view').forEach(v=>v.classList.add('hidden'));
   q('rep-'+name)?.classList.remove('hidden');
   document.querySelectorAll('.seg-btn').forEach(b=>b.classList.toggle('active',b.dataset.rep===name));
@@ -14338,6 +14339,26 @@ function aggregateItemProfit(items, returnItems=[]){
   returnItems.forEach(it=>{const k=it.product_code; if(!map[k])map[k]={code:k,name:it.product_name,qty:0,sales:0,cost:0,returns:0,profit:0}; map[k].qty-=Number(it.qty||0); map[k].returns+=Number(it.line_total||0); map[k].sales-=Number(it.line_total||0); map[k].cost-=Number(it.qty||0)*saleLineCost(it);});
   Object.values(map).forEach(r=>{r.profit=r.sales-r.cost; r.margin=r.sales?((r.profit/r.sales)*100):0;});
   return Object.values(map);
+}
+/* (WP20166) «الوحدات المباعة» الحقيقية = من دفتر حركة المخزون لا من أسطر البيع:
+   المبيعات القديمة المُرحّلة من النظام السابق لها حركات مخزون (sale) بلا أسطر في
+   pos_sale_items، فقراءة الأسطر وحدها تُنقص المباع وتُبالغ في المتبقي. المصدر
+   الموثوق: pos_product_sold_totals (view) — صافي البيع = -(sale + return_customer).
+   السعر: متوسط بيع الصنف من الأسطر المتاحة وإلا سعر التجزئة (تقديري للقديم). */
+var __soldTotalsCache=null, __soldTotalsLoading=false, __soldTotalsMissing=false;
+async function loadSoldTotals(){
+  if(__soldTotalsCache) return __soldTotalsCache;
+  if(__soldTotalsLoading) return null;
+  __soldTotalsLoading=true;
+  try{
+    const rows=await apiAll('pos_product_sold_totals','?select=product_code,net_sold,item_qty,item_rev');
+    const m=new Map();
+    if(rows){ for(const r of rows){ m.set(String(r.product_code||'').toLowerCase(),{net:Number(r.net_sold||0),iq:Number(r.item_qty||0),ir:Number(r.item_rev||0)}); } }
+    __soldTotalsCache=m; __soldTotalsMissing=false; return m;
+  }catch(e){
+    __soldTotalsMissing=true;  /* الـview غير مُنشأ بعد — نسقط للطريقة القديمة مع تنبيه */
+    console.warn('pos_product_sold_totals غير متاح — شغّل supabase-pos-product-sold-totals.sql',e); return null;
+  }finally{ __soldTotalsLoading=false; }
 }
 function renderReportsDetail(){
   /* (0164) فهارس الرسم: كان كل صف فاتورة يمسح سطور البيع كلها (١٢ ألف × ٤٠ ألف)
@@ -14469,7 +14490,18 @@ function renderReportsDetail(){
     const from=q('reportFrom')?.value||'', to=q('reportTo')?.value||'', loc=q('reportLocation')?.value||'';
     /* مبيعات كل صنف (صافية: المرتجعات أسطر سالبة) ومتوسط سعر بيعه */
     const soldByProduct=new Map();
-    for(const it of saleItems){ const k=String(it.product_code||'').toLowerCase(); const o=soldByProduct.get(k)||{qty:0,rev:0}; o.qty+=Number(it.qty||0); o.rev+=Number(it.line_total||0); soldByProduct.set(k,o); }
+    const __st=__soldTotalsCache;
+    if(!__st && !__soldTotalsMissing){ loadSoldTotals().then(m=>{ if(m) renderReportsDetail(); }); }
+    if(__st){
+      /* المصدر الموثوق: دفتر حركة المخزون (يشمل المبيعات القديمة المُرحّلة) */
+      for(const [code,v] of __st){
+        const avg = v.iq>0 ? (v.ir/v.iq) : Number(productByCode(code)?.retail_price||0);
+        soldByProduct.set(code,{qty:v.net,rev:v.net*avg});
+      }
+    } else {
+      /* احتياطي قبل إنشاء الـview: أسطر البيع فقط (ينقص المبيعات القديمة المُرحّلة) */
+      for(const it of saleItems){ const k=String(it.product_code||'').toLowerCase(); const o=soldByProduct.get(k)||{qty:0,rev:0}; o.qty+=Number(it.qty||0); o.rev+=Number(it.line_total||0); soldByProduct.set(k,o); }
+    }
     const purById=new Map(purchases.map(p=>[p.id,p]));
     const lotsByProduct=new Map();
     for(const pi of purchaseItems){ const k=String(pi.product_code||'').toLowerCase(); const arr=lotsByProduct.get(k)||[]; arr.push({pid:pi.purchase_id,qty:Number(pi.qty||0),cost:Number(pi.unit_cost||0),date:String((purById.get(pi.purchase_id)||{}).purchase_date||'')}); lotsByProduct.set(k,arr); }
@@ -14482,6 +14514,9 @@ function renderReportsDetail(){
     q('repPurchaseProfitBody').innerHTML=rows.map(r=>`<tr><td class="ltr">${esc(r.no)}</td><td>${esc(r.date)}</td><td>${esc(r.supplier)}</td><td class="amount">${money(r.cost)}</td><td class="amount">${money(r.bought)}</td><td class="amount">${money(r.sold)}</td><td class="amount ${profitClass(r.realized)}">${money(r.realized)}</td><td class="amount ${profitClass(r.realized)}">${money(r.margin)}%</td><td class="amount">${money(r.remain)}</td></tr>`).join('')||emptyRow(9,'لا فواتير شراء في الفترة المحددة.');
     const tot=rows.reduce((a,r)=>({cost:a.cost+r.cost,realized:a.realized+r.realized,sold:a.sold+r.sold,remain:a.remain+r.remain}),{cost:0,realized:0,sold:0,remain:0});
     if(q('repPurchaseProfitFoot')) q('repPurchaseProfitFoot').innerHTML=rows.length?`<tr style="background:var(--table-head)"><td colspan="3"><b>الإجمالي (${rows.length} فاتورة)</b></td><td class="amount"><b>${money(tot.cost)}</b></td><td></td><td class="amount"><b>${money(tot.sold)}</b></td><td class="amount ${profitClass(tot.realized)}"><b>${money(tot.realized)}</b></td><td></td><td class="amount"><b>${money(tot.remain)}</b></td></tr>`:'';
+    if(q('repPurchaseProfitNote')) q('repPurchaseProfitNote').innerHTML = __soldTotalsMissing
+      ? `<p class="muted" style="color:var(--danger,#ef4444)">⚠ «الوحدات المباعة» تُحسب حالياً من أسطر البيع فقط (تنقص المبيعات القديمة المُرحّلة). لتفعيل العدّ الصحيح شغّل ملف <b>supabase-pos-product-sold-totals.sql</b> مرة واحدة في Supabase.</p>`
+      : (__soldTotalsCache ? '' : `<p class="muted">جارٍ تحميل المبيعات من دفتر المخزون…</p>`);
   }
   if(currentReport==='lossitems' && q('repLossItemsBody')){
     /* (قاعدة المالك) الخسارة = بيعٌ فعليّ بأقل من التكلفة فقط. المرتجعات ليست خسارة

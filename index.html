@@ -23,7 +23,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="app.css?v=20261219-1801">
+<link rel="stylesheet" href="app.css?v=20261219-2022">
 </head>
 <body class="auth-locked">
   <header>
@@ -1251,7 +1251,8 @@
         </div>
         <div id="rep-purchaseprofit" class="rep-view hidden">
           <div class="panel"><div class="tools"><h2>ربحية فواتير الشراء (الربح المحقّق)</h2></div>
-            <p class="muted">لكل فاتورة شراء: الربح المحقّق فعلاً من بيع أصنافها. تُوزَّع مبيعات كل صنف على شحنات شرائه بالأقدم أولاً (FIFO)، والربح = الوحدات المباعة من الفاتورة × (متوسط سعر بيع الصنف − تكلفة الشحنة). تقديري لأن المنظومة لا تربط كل بيعة بشحنةٍ بعينها.</p>
+            <p class="muted">لكل فاتورة شراء: الربح المحقّق فعلاً من بيع أصنافها. «الوحدات المباعة» تُؤخَذ من دفتر حركة المخزون (فتشمل المبيعات القديمة المُرحّلة من النظام السابق)، ثم تُوزَّع على شحنات الشراء بالأقدم أولاً (FIFO). الربح = الوحدات المباعة × (متوسط سعر بيع الصنف − تكلفة الشحنة)؛ تقديري لأن أسعار البيع القديمة غير مُرحّلة.</p>
+            <div id="repPurchaseProfitNote"></div>
             <div class="table-scroll" style="max-height:66vh"><table><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>المورّد</th><th>تكلفة الفاتورة</th><th>وحدات مشتراة</th><th>وحدات مباعة</th><th>الربح المحقّق</th><th>الهامش %</th><th>متبقٍّ بالمخزون</th></tr></thead><tbody id="repPurchaseProfitBody"></tbody><tfoot id="repPurchaseProfitFoot"></tfoot></table></div>
           </div>
         </div>
@@ -2195,6 +2196,6 @@ window.BarcodeCam = {
 
 </script>
 <!-- BCAM:END -->
-<script src="app.js?v=20261219-1801"></script>
+<script src="app.js?v=20261219-2022"></script>
 </body>
 </html>
