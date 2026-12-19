@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261219-2055';
+const APP_BUILD='b20261219-2134';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -5241,6 +5241,7 @@ async function saveSupplierPaymentAllocate(){
    والخادم يعيد احتساب مدفوع الفاتورة (تريغر 0140). إغلاقها قرار مشروع:
    الدفع متاح دائماً لاحقاً — ليست فخاً ولا خطوة ناقصة. ═══ */
 let spmAfterPurchase=false;
+let spmIdemKey=null;  /* مفتاح يمنع تكرار الدفعة عند إعادة الإرسال/الأوفلاين */
 function ensureSupplierPaymentModal(){
   if(q('supplierPaymentModal')) return;
   const d=document.createElement('div'); d.className='modal'; d.id='supplierPaymentModal';
@@ -5295,6 +5296,7 @@ function spmPurchaseChanged(){
 function openSupplierPaymentModal({purchaseId=null,afterPurchase=false}={}){
   ensureSupplierPaymentModal();
   spmAfterPurchase=!!afterPurchase;
+  spmIdemKey=(self.crypto&&crypto.randomUUID)?crypto.randomUUID():('sp-'+Date.now()+'-'+Math.random().toString(36).slice(2));
   const p=(purchases||[]).find(x=>x.id===purchaseId)||null;
   const sid=p?p.supplier_id:(q('purchaseSupplier')?.value||'');
   if(q('spmSupplier')) q('spmSupplier').innerHTML=suppliers.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
@@ -5361,15 +5363,30 @@ async function submitSupplierPaymentModal(){
     validateAccountingPayment('supplier',amount);
     /* (0140) المسار الموجود نفسه — بعمود الربط الجديد purchase_id.
        فشل الدفعة لا يمس الفاتورة (المحفوظة دَيناً بالكامل) — الرسالة صريحة. */
-    const body={supplier_id:supplierId,payment_date:date,amount,payment_method:method,notes,purchase_id:purchaseId};
-    const pay=await api('pos_supplier_payments',{method:'POST',body});
-    await api('pos_supplier_ledger',{method:'POST',body:{supplier_id:supplierId,entry_date:date,entry_type:'payment',description:notes||'دفعة للمورد',debit:amount,credit:0,reference_table:'pos_supplier_payments',reference_id:pay[0].id,location_id:branchId}});
+    const locId=branchId||null;  /* '' فرع فارغ ⇒ null (كان يُرسل '' فيكسر uuid) */
+    const body={supplier_id:supplierId,payment_date:date,amount,payment_method:method,notes,purchase_id:purchaseId||null};
     const acc=q('spmAccount')?.value||defaultFinanceAccountFor(method);
-    await addFinanceMovement(acc,'out','supplier_payment',amount,date,'pos_supplier_payments',pay[0].id,notes||'دفعة للمورد');
+    /* (إصلاح جذري) الدفعة = عملية ذرّية واحدة: صف + قيد كشف + حركة خزينة معاً
+       أو لا شيء، مع مفتاح idempotency يمنع التكرار عند إعادة الإرسال/الأوفلاين.
+       احتياطي للطريقة القديمة إن لم تُنشأ الدالة بعد (post_supplier_payment_transaction). */
+    let pay0;
+    try{
+      pay0=await rpc('post_supplier_payment_transaction',{p_payment:body,p_account_id:acc||null,p_location_id:locId,p_idempotency_key:spmIdemKey||null,p_user_identifier:appUser?.identifier||''});
+    }catch(err){
+      if(String(err&&err.message||err).match(/post_supplier_payment_transaction|PGRST202/i)){
+        /* الدالة غير مُنشأة بعد — المسار القديم (مع تعويض: حذف الصف إن فشل القيد) */
+        const pay=await api('pos_supplier_payments',{method:'POST',body});
+        try{
+          await api('pos_supplier_ledger',{method:'POST',body:{supplier_id:supplierId,entry_date:date,entry_type:'payment',description:notes||'دفعة للمورد',debit:amount,credit:0,reference_table:'pos_supplier_payments',reference_id:pay[0].id,location_id:locId}});
+          await addFinanceMovement(acc,'out','supplier_payment',amount,date,'pos_supplier_payments',pay[0].id,notes||'دفعة للمورد');
+        }catch(e2){ try{ await api('pos_supplier_payments',{method:'DELETE',qs:`?id=eq.${pay[0].id}`}); }catch(_e){} throw e2; }
+        pay0=pay[0];
+      } else throw err;
+    }
     /* تحديث محلي فوري كما في نموذج الدفعات — والتريغر (0140) هو الحقيقة */
-    payments.unshift(pay[0]);
-    ledger.unshift({supplier_id:supplierId,entry_date:date,entry_type:'payment',description:notes||'دفعة للمورد',debit:amount,credit:0,reference_table:'pos_supplier_payments',reference_id:pay[0].id,location_id:branchId,created_at:new Date().toISOString()});
-    localMovement(acc,'out','supplier_payment',amount,date,'pos_supplier_payments',pay[0].id,notes||'دفعة للمورد');
+    payments.unshift(pay0);
+    ledger.unshift({supplier_id:supplierId,entry_date:date,entry_type:'payment',description:notes||'دفعة للمورد',debit:amount,credit:0,reference_table:'pos_supplier_payments',reference_id:pay0.id,location_id:locId,created_at:new Date().toISOString()});
+    localMovement(acc,'out','supplier_payment',amount,date,'pos_supplier_payments',pay0.id,notes||'دفعة للمورد');
     const s=suppliers.find(x=>x.id===supplierId); if(s) s.balance=Number(s.balance||0)-Number(amount);
     if(purchaseId){const pu=purchases.find(x=>x.id===purchaseId); if(pu) pu.paid_amount=Number(pu.paid_amount||0)+Number(amount);}
     q('supplierPaymentModal').classList.remove('show');
@@ -12490,15 +12507,28 @@ q('paymentForm').addEventListener('submit', async e=>{
     const __supId=q('paymentSupplier').value;
     const {branch:__pBranch,need:__pNeed}=resolveSupplierPaymentBranch(__supId,q('paymentBranch')?.value||'');
     if(__pNeed){toast('هذا المورّد له حسابات في أكثر من فرع — اختر الفرع (حساب المورد) أولاً','warn');return;}
+    const __pLocId=__pBranch||null;  /* '' ⇒ null (كان يكسر uuid) */
     const body={supplier_id:__supId,payment_date:q('paymentDate').value,amount:moneyVal(q('paymentAmount').value),payment_method:q('paymentMethod').value,notes:q('paymentNotes').value.trim()};
     validateAccountingPayment('supplier',body.amount);
-    const pay=await api('pos_supplier_payments',{method:'POST',body});
-    await api('pos_supplier_ledger',{method:'POST',body:{supplier_id:body.supplier_id,entry_date:body.payment_date,entry_type:'payment',description:body.notes||'دفعة للمورد',debit:body.amount,credit:0,reference_table:'pos_supplier_payments',reference_id:pay[0].id,location_id:__pBranch}});
-    await addFinanceMovement(q('paymentFinanceAccount')?.value||defaultFinanceAccountFor(body.payment_method),'out','supplier_payment',body.amount,body.payment_date,'pos_supplier_payments',pay[0].id,body.notes||'دفعة للمورد');
     const spAcc=q('paymentFinanceAccount')?.value||defaultFinanceAccountFor(body.payment_method);
-    payments.unshift(pay[0]);
-    ledger.unshift({supplier_id:body.supplier_id,entry_date:body.payment_date,entry_type:'payment',description:body.notes||'دفعة للمورد',debit:body.amount,credit:0,reference_table:'pos_supplier_payments',reference_id:pay[0].id,location_id:__pBranch,created_at:new Date().toISOString()});
-    localMovement(spAcc,'out','supplier_payment',body.amount,body.payment_date,'pos_supplier_payments',pay[0].id,body.notes||'دفعة للمورد');
+    const __payIdem=(self.crypto&&crypto.randomUUID)?crypto.randomUUID():('sp-'+Date.now()+'-'+Math.random().toString(36).slice(2));
+    /* (إصلاح جذري) دفعة ذرّية واحدة — أو احتياطي قديم مع تعويض الحذف عند الفشل */
+    let pay0;
+    try{
+      pay0=await rpc('post_supplier_payment_transaction',{p_payment:body,p_account_id:spAcc||null,p_location_id:__pLocId,p_idempotency_key:__payIdem,p_user_identifier:appUser?.identifier||''});
+    }catch(err){
+      if(String(err&&err.message||err).match(/post_supplier_payment_transaction|PGRST202/i)){
+        const pay=await api('pos_supplier_payments',{method:'POST',body});
+        try{
+          await api('pos_supplier_ledger',{method:'POST',body:{supplier_id:body.supplier_id,entry_date:body.payment_date,entry_type:'payment',description:body.notes||'دفعة للمورد',debit:body.amount,credit:0,reference_table:'pos_supplier_payments',reference_id:pay[0].id,location_id:__pLocId}});
+          await addFinanceMovement(spAcc,'out','supplier_payment',body.amount,body.payment_date,'pos_supplier_payments',pay[0].id,body.notes||'دفعة للمورد');
+        }catch(e2){ try{ await api('pos_supplier_payments',{method:'DELETE',qs:`?id=eq.${pay[0].id}`}); }catch(_e){} throw e2; }
+        pay0=pay[0];
+      } else throw err;
+    }
+    payments.unshift(pay0);
+    ledger.unshift({supplier_id:body.supplier_id,entry_date:body.payment_date,entry_type:'payment',description:body.notes||'دفعة للمورد',debit:body.amount,credit:0,reference_table:'pos_supplier_payments',reference_id:pay0.id,location_id:__pLocId,created_at:new Date().toISOString()});
+    localMovement(spAcc,'out','supplier_payment',body.amount,body.payment_date,'pos_supplier_payments',pay0.id,body.notes||'دفعة للمورد');
     const sps=suppliers.find(x=>x.id===body.supplier_id); if(sps) sps.balance=Number(sps.balance||0)-Number(body.amount);
     e.target.reset(); setToday(); toast('تم حفظ الدفعة وتحديث كشف الحساب'); refreshAfterLocalUpdate();
   }catch(err){console.error(err);toast('خطأ في حفظ الدفعة: '+err.message)} finally{showLoading(false);window.__busy=false}
