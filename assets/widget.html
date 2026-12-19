@@ -48,6 +48,16 @@
   .res-name{ font-size:15px; font-weight:600; }
   .res-code{ font-size:11px; color:var(--muted); direction:ltr; text-align:right; }
   .res-price{ font-size:14px; font-weight:800; color:var(--blue); direction:ltr; white-space:nowrap; }
+  /* وضع البطاقة المصغّر (داخل تطبيق widget) */
+  body.wmode{ padding:8px; }
+  body.wmode .card{ padding:10px; }
+  body.wmode h1{ font-size:14px; line-height:1.3; }
+  body.wmode .code{ font-size:10px; }
+  body.wmode .price{ font-size:22px; margin:6px 0; }
+  body.wmode .price small{ font-size:11px; }
+  body.wmode th,body.wmode td{ padding:5px 6px; font-size:13px; }
+  body.wmode td.qty{ width:72px; }
+  body.wmode .meta{ font-size:10px; margin-top:6px; }
 </style>
 </head>
 <body>
@@ -59,6 +69,14 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 const app = document.getElementById("app");
 const qs = new URLSearchParams(location.search);
 
+// وضع البطاقة المصغّر داخل تطبيق widget (?widget=1)
+const WIDGET = qs.get("widget")==="1";
+// دخول تلقائي عبر الرابط (للبطاقة التي لا تتيح الكتابة): ?u=المعرّف&p=كود_الدخول
+const uParam = (qs.get("u")||"").trim();
+const pParam = qs.get("p");
+if(uParam){ localStorage.setItem("bw_id", uParam); }
+if(pParam!=null && pParam!==""){ localStorage.setItem("bw_code", pParam); }
+
 const cfg = {
   id:   localStorage.getItem("bw_id") || "",
   code: localStorage.getItem("bw_code") || ""
@@ -66,6 +84,7 @@ const cfg = {
 // منتج قادم من رابط مباشر ?code=... (اختصار شاشة رئيسية) — يُعرض فوراً
 const directCode = (qs.get("code") || "").trim();
 let lastCode = "";          // آخر منتج مفتوح (للتحديث التلقائي)
+if(WIDGET) document.body.classList.add("wmode");
 
 function money(n){
   const v = Math.round(Number(n||0)*100)/100;
@@ -181,11 +200,11 @@ function renderProduct(prod, rows){
     <div class="price">${money(prod.retail_price)} <small>د.ل — سعر البيع</small></div>
     <table><thead><tr><th>المخزن / الفرع</th><th style="text-align:left">الكمية</th></tr></thead>
     <tbody>${body}</tbody></table>
-    <div class="bar">
+    ${WIDGET ? '' : `<div class="bar">
       <button onclick="openProduct('${esc(prod.code||lastCode).replace(/'/g,"\\'")}')">🔄 تحديث</button>
       ${directCode ? '' : '<button class="sec" onclick="backHome()">🔍 بحث آخر</button>'}
       <button class="sec" onclick="settings()">⚙️</button>
-    </div>
+    </div>`}
     <div class="meta">آخر تحديث: ${new Date().toLocaleTimeString("ar-LY",{hour:"2-digit",minute:"2-digit"})}</div>`;
 }
 
@@ -219,12 +238,18 @@ function saveCfg(){
   backHome();
 }
 
-// تحديث تلقائي كل دقيقة لمنتج مفتوح
-setInterval(()=>{ if(cfg.id && cfg.code && lastCode && document.visibilityState==="visible") openProduct(lastCode); }, 60000);
+// تحديث تلقائي كل دقيقة لمنتج مفتوح (في وضع البطاقة يُحدّث حتى لو اعتبرها النظام مخفية)
+setInterval(()=>{
+  if(cfg.id && cfg.code && lastCode && (WIDGET || document.visibilityState==="visible")) openProduct(lastCode);
+}, 60000);
 
 // بدء التشغيل
-if(!cfg.id || !cfg.code) settings();
+if(!cfg.id || !cfg.code){
+  if(WIDGET) app.innerHTML = '<div class="err">لم يُسجَّل الدخول. افتح الصفحة في المتصفح وسجّل الدخول، أو أضِف للرابط:<br><b style="direction:ltr">?widget=1&u=المعرّف&p=كود_الدخول&code=كود_الصنف</b></div>';
+  else settings();
+}
 else if(directCode) openProduct(directCode);
+else if(WIDGET) app.innerHTML = '<div class="err">حدِّد المنتج في الرابط:<br><b style="direction:ltr">?widget=1&code=كود_الصنف</b></div>';
 else searchScreen();
 </script>
 </body>
