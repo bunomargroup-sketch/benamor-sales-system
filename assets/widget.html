@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f172a">
+<title>مخزون بن عمر</title>
+<style>
+  :root{ --bg:#0f172a; --card:#1e293b; --border:#334155; --txt:#e2e8f0; --muted:#94a3b8;
+         --blue:#38bdf8; --good:#22c55e; --warn:#f59e0b; --bad:#ef4444; }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body{ margin:0; font-family:"Cairo","Segoe UI",system-ui,Tahoma,Arial,sans-serif;
+        background:var(--bg); color:var(--txt); padding:14px; min-height:100vh; }
+  .card{ background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px; }
+  h1{ font-size:18px; margin:0 0 2px; }
+  .code{ font-size:12px; color:var(--muted); direction:ltr; text-align:right; }
+  .price{ font-size:26px; font-weight:800; color:var(--blue); margin:10px 0; }
+  .price small{ font-size:14px; color:var(--muted); font-weight:600; }
+  table{ width:100%; border-collapse:collapse; margin-top:6px; }
+  th,td{ padding:9px 8px; border-bottom:1px solid var(--border); font-size:15px; }
+  th{ color:var(--muted); font-size:12px; text-align:right; }
+  td.qty{ font-weight:800; direction:ltr; text-align:left; width:90px; }
+  .pos{ color:var(--good); } .zero{ color:var(--warn); } .neg{ color:var(--bad); }
+  .bar{ display:flex; gap:8px; margin-top:12px; }
+  button{ flex:1; background:var(--blue); color:#06283d; border:0; border-radius:10px;
+          padding:11px; font-size:15px; font-weight:700; font-family:inherit; }
+  button.sec{ background:transparent; color:var(--txt); border:1px solid var(--border); }
+  .meta{ color:var(--muted); font-size:11px; text-align:center; margin-top:10px; }
+  .err{ color:var(--bad); font-size:14px; line-height:1.6; }
+  .form label{ display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  .form input{ width:100%; padding:11px; border-radius:10px; border:1px solid var(--border);
+               background:#0b1220; color:var(--txt); font-size:15px; font-family:inherit; }
+  .hint{ font-size:11px; color:var(--muted); margin-top:10px; line-height:1.7; }
+  .spin{ text-align:center; color:var(--muted); padding:20px; }
+</style>
+</head>
+<body>
+<div id="app" class="card"><div class="spin">جارٍ التحميل…</div></div>
+
+<script>
+const SUPABASE_URL = "https://kkqbkumobeimwuscxztu.supabase.co";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0";
+const app = document.getElementById("app");
+const qs = new URLSearchParams(location.search);
+
+const cfg = {
+  id:   localStorage.getItem("bw_id") || "",
+  code: localStorage.getItem("bw_code") || "",
+  product: qs.get("code") || localStorage.getItem("bw_product") || ""
+};
+
+function money(n){
+  const v = Math.round(Number(n||0)*100)/100;
+  return v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function qClass(q){ return q<0?"neg":(q===0?"zero":"pos"); }
+
+async function signIn(){
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`,{
+    method:"POST",
+    headers:{ apikey:SUPABASE_KEY, "Content-Type":"application/json" },
+    body: JSON.stringify({ email: cfg.id.trim().toLowerCase()+"@bag.com", password: cfg.code })
+  });
+  const j = await r.json();
+  if(!r.ok || !j.access_token) throw new Error("فشل الدخول — تأكّد من المعرّف والكود");
+  const exp = Date.now() + (Number(j.expires_in||3600)*1000) - 60000;
+  localStorage.setItem("bw_token", j.access_token);
+  localStorage.setItem("bw_token_exp", String(exp));
+  return j.access_token;
+}
+async function token(){
+  const t = localStorage.getItem("bw_token");
+  const exp = Number(localStorage.getItem("bw_token_exp")||0);
+  if(t && Date.now() < exp) return t;
+  return await signIn();
+}
+async function rest(path, retry=true){
+  let t = await token();
+  let r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`,{ headers:{ apikey:SUPABASE_KEY, Authorization:"Bearer "+t } });
+  if(r.status===401 && retry){ localStorage.removeItem("bw_token"); return rest(path,false); }
+  if(!r.ok) throw new Error("تعذّر جلب البيانات ("+r.status+")");
+  return await r.json();
+}
+
+async function load(){
+  app.innerHTML = '<div class="spin">جارٍ التحميل…</div>';
+  try{
+    const c = encodeURIComponent(cfg.product);
+    const [prodArr, stockArr, locArr] = await Promise.all([
+      rest(`pos_product_stock_summary?code=ilike.${c}&select=code,name,retail_price&limit=1`),
+      rest(`pos_stock?product_code=ilike.${c}&select=location_id,qty`),
+      rest(`pos_locations?select=id,name&order=name.asc`)
+    ]);
+    const prod = (prodArr&&prodArr[0]) || { code:cfg.product, name:"منتج غير موجود", retail_price:0 };
+    const locName={}; (locArr||[]).forEach(l=>locName[l.id]=l.name);
+    const byLoc={}; (stockArr||[]).forEach(s=>{ byLoc[s.location_id]=(byLoc[s.location_id]||0)+Number(s.qty||0); });
+    const rows = Object.keys(byLoc).map(id=>({name:locName[id]||"—", qty:byLoc[id]})).sort((a,b)=>b.qty-a.qty);
+    render(prod, rows);
+  }catch(err){
+    app.innerHTML = `<div class="err">تعذّر التحميل:<br>${esc((err&&err.message)||err)}</div>
+      <div class="bar"><button onclick="load()">إعادة المحاولة</button>
+      <button class="sec" onclick="settings()">إعدادات</button></div>`;
+  }
+}
+
+function render(prod, rows){
+  const body = rows.length
+    ? rows.map(e=>`<tr><td>${esc(e.name)}</td><td class="qty ${qClass(e.qty)}">${money(e.qty)}</td></tr>`).join("")
+    : `<tr><td colspan="2" style="color:var(--muted)">لا مخزون مسجّل لهذا الصنف</td></tr>`;
+  app.innerHTML = `
+    <h1>${esc(prod.name||prod.code)}</h1>
+    <div class="code">كود: ${esc(prod.code||cfg.product)}</div>
+    <div class="price">${money(prod.retail_price)} <small>د.ل — سعر البيع</small></div>
+    <table><thead><tr><th>المخزن / الفرع</th><th style="text-align:left">الكمية</th></tr></thead>
+    <tbody>${body}</tbody></table>
+    <div class="bar"><button onclick="load()">🔄 تحديث</button>
+    <button class="sec" onclick="settings()">⚙️ إعدادات</button></div>
+    <div class="meta">آخر تحديث: ${new Date().toLocaleTimeString("ar-LY",{hour:"2-digit",minute:"2-digit"})}</div>`;
+}
+
+function settings(){
+  app.innerHTML = `
+    <h1>إعدادات الـ widget</h1>
+    <div class="form">
+      <label>معرّف الدخول (اسم المستخدم)</label>
+      <input id="f_id" value="${esc(cfg.id)}" autocomplete="off" autocapitalize="off">
+      <label>كود الدخول</label>
+      <input id="f_code" type="password" value="${esc(cfg.code)}" autocomplete="off">
+      <label>كود المنتج الثابت</label>
+      <input id="f_prod" value="${esc(cfg.product)}" autocomplete="off" style="direction:ltr;text-align:left">
+    </div>
+    <div class="bar" style="margin-top:14px"><button onclick="saveCfg()">حفظ وعرض</button></div>
+    <div class="hint">يُحفظ الدخول على هذا الجهاز فقط (لا يُرسل لأحد غير الخادم). يُفضّل حساب «مشاهدة» للـ widget.
+    لصنع بطاقة لمنتج آخر: افتح نفس الرابط وأضف <b style="direction:ltr">?code=الكود</b> ثم أضفه للشاشة الرئيسية.</div>`;
+}
+function saveCfg(){
+  cfg.id = document.getElementById("f_id").value.trim();
+  cfg.code = document.getElementById("f_code").value;
+  cfg.product = document.getElementById("f_prod").value.trim();
+  if(!cfg.id || !cfg.code || !cfg.product){ alert("أكمل الحقول الثلاثة"); return; }
+  localStorage.setItem("bw_id", cfg.id);
+  localStorage.setItem("bw_code", cfg.code);
+  if(!qs.get("code")) localStorage.setItem("bw_product", cfg.product);
+  localStorage.removeItem("bw_token");
+  load();
+}
+
+// تحديث تلقائي كل دقيقة أثناء فتح الصفحة
+setInterval(()=>{ if(cfg.id && cfg.code && cfg.product && document.visibilityState==="visible") load(); }, 60000);
+
+if(!cfg.id || !cfg.code || !cfg.product) settings();
+else load();
+</script>
+</body>
+</html>
