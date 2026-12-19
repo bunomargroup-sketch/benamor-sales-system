@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261219-2022';
+const APP_BUILD='b20261219-2055';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -4229,9 +4229,27 @@ async function openProductMovements(code){
        وعمود «الرصيد» يُحسب بالسير في القائمة ─ فترتيب خاطئ يعطي أرصدة وسطية خاطئة.
        legacy_seq (SQL 0059) يحمل تسلسل النظام القديم؛ والرجوع تلقائي إن لم تُشغّل بعد. */
     const __mvSel=`?select=*&product_code=eq.${encodeURIComponent(code)}`;
-    const rows=await api('pos_stock_movements',{qs:`${__mvSel}&order=movement_date.desc,legacy_seq.desc.nullslast,created_at.desc,id.desc&limit=300`})
+    let rows=await api('pos_stock_movements',{qs:`${__mvSel}&order=movement_date.desc,legacy_seq.desc.nullslast,created_at.desc,id.desc&limit=300`})
       .catch(e=>{ console.warn('legacy_seq غير موجود — شغّل SQL 0059', e);
         return api('pos_stock_movements',{qs:`${__mvSel}&order=movement_date.desc,created_at.desc,id.desc&limit=300`}); });
+    /* (طلب المالك — CNT-S-0004) حركات قائمة جرد ملغاة تبقى في الدفتر للتدقيق
+       (التسوية الأصلية + عكسها = صافي صفر)، لكنها تشوّش «حركات المنتج» وتُذبذب
+       عمود الرصيد. نُخفيها هنا (القائمة تبقى ظاهرة بحالة «ملغى» في شاشة الجرد). */
+    let __hiddenCancelled=0;
+    try{
+      rows=rows||[];
+      const __cntIds=[...new Set(rows.filter(r=>r.reference_table==='pos_stock_counts'&&r.reference_id).map(r=>String(r.reference_id)))];
+      if(__cntIds.length){
+        const __cancelled=new Set();
+        for(const c of (stockCounts||[])){ if(c&&c.status==='cancelled'&&__cntIds.includes(String(c.id))) __cancelled.add(String(c.id)); }
+        const __missing=__cntIds.filter(id=>!(stockCounts||[]).some(c=>String(c.id)===id));
+        for(let __i=0;__i<__missing.length;__i+=100){
+          const __ch=__missing.slice(__i,__i+100);
+          try{ const __cs=await api('pos_stock_counts',{qs:`?select=id,status&or=${encodeURIComponent('('+__ch.map(c=>'id.eq.'+c).join(',')+')')}`}); (__cs||[]).forEach(c=>{ if(c&&c.status==='cancelled') __cancelled.add(String(c.id)); }); }catch(__e){ console.warn('حالة قوائم الجرد للحركات',__e); }
+        }
+        if(__cancelled.size){ const __before=rows.length; rows=rows.filter(r=>!(r.reference_table==='pos_stock_counts'&&__cancelled.has(String(r.reference_id)))); __hiddenCancelled=__before-rows.length; }
+      }
+    }catch(__e){ console.warn('إخفاء حركات الجرد الملغاة',__e); }
     /* (20261015) المنتج المركّب: بيعه يُخصم من مكوّناته فقائمة حركاته باسمه
        تظهر فارغة رغم بيعه مراراً (بلاغ المالك). نضيف أسطر «ما خُصم من
        مكوّناته باسمه» — الملاحظة المسجَّلة على الحركة تحمل كود المركّب
@@ -4289,6 +4307,7 @@ async function openProductMovements(code){
         for(const [__sid,__cid] of __custOfSale) __movCustMap.set(__sid,__nameById.get(__cid)||'');
       }
     }
+    if(__hiddenCancelled>0 && q('movementsSub')){ q('movementsSub').textContent=(q('movementsSub').textContent||'')+` · (أُخفيت ${__hiddenCancelled} حركة لقائمة جرد ملغاة)`; }
     const lb=q('movFilterBranch'), lt=q('movFilterType');
     if(lb){const branches=[...new Set(__movRows.map(m=>m.location_id).filter(Boolean))]; lb.innerHTML='<option value="">كل الفروع</option>'+branches.map(lid=>{const l=locations.find(x=>x.id===lid); return `<option value="${lid}">${esc(l?l.name:lid)}</option>`}).join('');}
     if(lt){const types=[...new Set(__movRows.map(m=>m.movement_type).filter(Boolean))]; lt.innerHTML='<option value="">كل الأنواع</option>'+types.map(t=>`<option value="${t}">${esc(typeLabel(t))}</option>`).join('');}
