@@ -26,7 +26,7 @@
   .pos{ color:var(--good); } .zero{ color:var(--warn); } .neg{ color:var(--bad); }
   .bar{ display:flex; gap:8px; margin-top:12px; }
   button{ flex:1; background:var(--blue); color:#06283d; border:0; border-radius:10px;
-          padding:11px; font-size:15px; font-weight:700; font-family:inherit; }
+          padding:11px; font-size:15px; font-weight:700; font-family:inherit; cursor:pointer; }
   button.sec{ background:transparent; color:var(--txt); border:1px solid var(--border); }
   .meta{ color:var(--muted); font-size:11px; text-align:center; margin-top:10px; }
   .err{ color:var(--bad); font-size:14px; line-height:1.6; }
@@ -35,6 +35,19 @@
                background:#0b1220; color:var(--txt); font-size:15px; font-family:inherit; }
   .hint{ font-size:11px; color:var(--muted); margin-top:10px; line-height:1.7; }
   .spin{ text-align:center; color:var(--muted); padding:20px; }
+  /* بحث */
+  .search{ display:flex; gap:8px; }
+  .search input{ flex:1; padding:12px; border-radius:10px; border:1px solid var(--border);
+                 background:#0b1220; color:var(--txt); font-size:16px; font-family:inherit;
+                 direction:ltr; text-align:left; }
+  .search button{ flex:0 0 auto; width:54px; }
+  .results{ margin-top:10px; }
+  .res-item{ display:flex; justify-content:space-between; align-items:center; gap:10px;
+             padding:11px 8px; border-bottom:1px solid var(--border); cursor:pointer; }
+  .res-item:active{ background:#0b1220; }
+  .res-name{ font-size:15px; font-weight:600; }
+  .res-code{ font-size:11px; color:var(--muted); direction:ltr; text-align:right; }
+  .res-price{ font-size:14px; font-weight:800; color:var(--blue); direction:ltr; white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -48,9 +61,11 @@ const qs = new URLSearchParams(location.search);
 
 const cfg = {
   id:   localStorage.getItem("bw_id") || "",
-  code: localStorage.getItem("bw_code") || "",
-  product: qs.get("code") || localStorage.getItem("bw_product") || ""
+  code: localStorage.getItem("bw_code") || ""
 };
+// منتج قادم من رابط مباشر ?code=... (اختصار شاشة رئيسية) — يُعرض فوراً
+const directCode = (qs.get("code") || "").trim();
+let lastCode = "";          // آخر منتج مفتوح (للتحديث التلقائي)
 
 function money(n){
   const v = Math.round(Number(n||0)*100)/100;
@@ -58,6 +73,7 @@ function money(n){
 }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 function qClass(q){ return q<0?"neg":(q===0?"zero":"pos"); }
+function likeEnc(s){ return encodeURIComponent("%"+String(s).trim()+"%"); }
 
 async function signIn(){
   const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`,{
@@ -86,74 +102,130 @@ async function rest(path, retry=true){
   return await r.json();
 }
 
-async function load(){
+/* ============ شاشة البحث ============ */
+function searchScreen(){
+  lastCode = "";
+  app.innerHTML = `
+    <h1>مخزون بن عمر</h1>
+    <div class="code" style="margin-bottom:10px">ابحث بكود الصنف أو جزء من اسمه</div>
+    <div class="search">
+      <input id="q" placeholder="الكود أو الاسم…" autocomplete="off" autocapitalize="off"
+             enterkeyhint="search" inputmode="search">
+      <button onclick="doSearch()">🔍</button>
+    </div>
+    <div class="results" id="results"></div>
+    <div class="bar"><button class="sec" onclick="settings()">⚙️ إعدادات</button></div>`;
+  const box = document.getElementById("q");
+  box.addEventListener("keydown", e=>{ if(e.key==="Enter") doSearch(); });
+  box.focus();
+}
+
+async function doSearch(){
+  const q = (document.getElementById("q").value||"").trim();
+  const out = document.getElementById("results");
+  if(q.length < 1){ out.innerHTML = ""; return; }
+  out.innerHTML = '<div class="spin">جارٍ البحث…</div>';
+  try{
+    const like = likeEnc(q);
+    // بحث بالكود أو بالاسم (غير حسّاس لحالة الأحرف)
+    const rows = await rest(
+      `pos_product_stock_summary?or=(code.ilike.${like},name.ilike.${like})`+
+      `&select=code,name,retail_price&order=code.asc&limit=30`);
+    if(!rows || !rows.length){
+      out.innerHTML = '<div class="code" style="padding:12px 4px">لا نتائج مطابقة لـ «'+esc(q)+'»</div>';
+      return;
+    }
+    out.innerHTML = rows.map(p=>`
+      <div class="res-item" onclick="openProduct('${esc(p.code).replace(/'/g,"\\'")}')">
+        <div>
+          <div class="res-name">${esc(p.name||p.code)}</div>
+          <div class="res-code">كود: ${esc(p.code)}</div>
+        </div>
+        <div class="res-price">${money(p.retail_price)} د.ل</div>
+      </div>`).join("");
+  }catch(err){
+    out.innerHTML = '<div class="err">تعذّر البحث:<br>'+esc((err&&err.message)||err)+'</div>';
+  }
+}
+
+/* ============ تفاصيل المنتج ============ */
+async function openProduct(code){
+  lastCode = code;
   app.innerHTML = '<div class="spin">جارٍ التحميل…</div>';
   try{
-    const c = encodeURIComponent(cfg.product);
+    const c = encodeURIComponent(code);
     const [prodArr, stockArr, locArr] = await Promise.all([
       rest(`pos_product_stock_summary?code=ilike.${c}&select=code,name,retail_price&limit=1`),
       rest(`pos_stock?product_code=ilike.${c}&select=location_id,qty`),
       rest(`pos_locations?select=id,name&order=name.asc`)
     ]);
-    const prod = (prodArr&&prodArr[0]) || { code:cfg.product, name:"منتج غير موجود", retail_price:0 };
+    const prod = (prodArr&&prodArr[0]) || { code:code, name:"منتج غير موجود", retail_price:0 };
     const locName={}; (locArr||[]).forEach(l=>locName[l.id]=l.name);
     const byLoc={}; (stockArr||[]).forEach(s=>{ byLoc[s.location_id]=(byLoc[s.location_id]||0)+Number(s.qty||0); });
     const rows = Object.keys(byLoc).map(id=>({name:locName[id]||"—", qty:byLoc[id]})).sort((a,b)=>b.qty-a.qty);
-    render(prod, rows);
+    renderProduct(prod, rows);
   }catch(err){
     app.innerHTML = `<div class="err">تعذّر التحميل:<br>${esc((err&&err.message)||err)}</div>
-      <div class="bar"><button onclick="load()">إعادة المحاولة</button>
-      <button class="sec" onclick="settings()">إعدادات</button></div>`;
+      <div class="bar"><button onclick="openProduct('${esc(code).replace(/'/g,"\\'")}')">إعادة المحاولة</button>
+      <button class="sec" onclick="backHome()">رجوع</button></div>`;
   }
 }
 
-function render(prod, rows){
+function renderProduct(prod, rows){
   const body = rows.length
     ? rows.map(e=>`<tr><td>${esc(e.name)}</td><td class="qty ${qClass(e.qty)}">${money(e.qty)}</td></tr>`).join("")
     : `<tr><td colspan="2" style="color:var(--muted)">لا مخزون مسجّل لهذا الصنف</td></tr>`;
   app.innerHTML = `
     <h1>${esc(prod.name||prod.code)}</h1>
-    <div class="code">كود: ${esc(prod.code||cfg.product)}</div>
+    <div class="code">كود: ${esc(prod.code||lastCode)}</div>
     <div class="price">${money(prod.retail_price)} <small>د.ل — سعر البيع</small></div>
     <table><thead><tr><th>المخزن / الفرع</th><th style="text-align:left">الكمية</th></tr></thead>
     <tbody>${body}</tbody></table>
-    <div class="bar"><button onclick="load()">🔄 تحديث</button>
-    <button class="sec" onclick="settings()">⚙️ إعدادات</button></div>
+    <div class="bar">
+      <button onclick="openProduct('${esc(prod.code||lastCode).replace(/'/g,"\\'")}')">🔄 تحديث</button>
+      ${directCode ? '' : '<button class="sec" onclick="backHome()">🔍 بحث آخر</button>'}
+      <button class="sec" onclick="settings()">⚙️</button>
+    </div>
     <div class="meta">آخر تحديث: ${new Date().toLocaleTimeString("ar-LY",{hour:"2-digit",minute:"2-digit"})}</div>`;
 }
 
+function backHome(){
+  if(directCode) openProduct(directCode); else searchScreen();
+}
+
+/* ============ الإعدادات (الدخول فقط) ============ */
 function settings(){
   app.innerHTML = `
-    <h1>إعدادات الـ widget</h1>
+    <h1>إعدادات الدخول</h1>
     <div class="form">
       <label>معرّف الدخول (اسم المستخدم)</label>
       <input id="f_id" value="${esc(cfg.id)}" autocomplete="off" autocapitalize="off">
       <label>كود الدخول</label>
       <input id="f_code" type="password" value="${esc(cfg.code)}" autocomplete="off">
-      <label>كود المنتج الثابت</label>
-      <input id="f_prod" value="${esc(cfg.product)}" autocomplete="off" style="direction:ltr;text-align:left">
     </div>
-    <div class="bar" style="margin-top:14px"><button onclick="saveCfg()">حفظ وعرض</button></div>
-    <div class="hint">يُحفظ الدخول على هذا الجهاز فقط (لا يُرسل لأحد غير الخادم). يُفضّل حساب «مشاهدة» للـ widget.
-    لصنع بطاقة لمنتج آخر: افتح نفس الرابط وأضف <b style="direction:ltr">?code=الكود</b> ثم أضفه للشاشة الرئيسية.</div>`;
+    <div class="bar" style="margin-top:14px"><button onclick="saveCfg()">حفظ</button>
+    ${cfg.id&&cfg.code ? '<button class="sec" onclick="backHome()">رجوع</button>' : ''}</div>
+    <div class="hint">يُحفظ الدخول على هذا الجهاز فقط (لا يُرسل لأحد غير الخادم). يُفضّل حساب «مشاهدة» للـ widget،
+    وحساب يرى كل الفروع. لصنع بطاقة ثابتة لمنتج: افتح الرابط مع
+    <b style="direction:ltr">?code=الكود</b> ثم أضفه للشاشة الرئيسية.</div>`;
 }
 function saveCfg(){
   cfg.id = document.getElementById("f_id").value.trim();
   cfg.code = document.getElementById("f_code").value;
-  cfg.product = document.getElementById("f_prod").value.trim();
-  if(!cfg.id || !cfg.code || !cfg.product){ alert("أكمل الحقول الثلاثة"); return; }
+  if(!cfg.id || !cfg.code){ alert("أكمل المعرّف وكود الدخول"); return; }
   localStorage.setItem("bw_id", cfg.id);
   localStorage.setItem("bw_code", cfg.code);
-  if(!qs.get("code")) localStorage.setItem("bw_product", cfg.product);
   localStorage.removeItem("bw_token");
-  load();
+  backHome();
 }
 
-// تحديث تلقائي كل دقيقة أثناء فتح الصفحة
-setInterval(()=>{ if(cfg.id && cfg.code && cfg.product && document.visibilityState==="visible") load(); }, 60000);
+// تحديث تلقائي كل دقيقة لمنتج مفتوح
+setInterval(()=>{ if(cfg.id && cfg.code && lastCode && document.visibilityState==="visible") openProduct(lastCode); }, 60000);
 
-if(!cfg.id || !cfg.code || !cfg.product) settings();
-else load();
+// بدء التشغيل
+if(!cfg.id || !cfg.code) settings();
+else if(directCode) openProduct(directCode);
+else searchScreen();
 </script>
 </body>
 </html>
