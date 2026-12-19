@@ -23,7 +23,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="app.css?v=20261217-2057">
+<link rel="stylesheet" href="app.css?v=20261219-1310">
 </head>
 <body class="auth-locked">
   <header>
@@ -1298,6 +1298,18 @@
           <p class="mini">اختر الجدول من القائمة لتظهر أعمدته ثم حدّد الظاهر منها. ونفس القائمة تظهر بالضغط بزر الفأرة الأيمن على رأس أي جدول. الاختيار يُحفظ على هذا الجهاز.</p>
           <div id="columnSettingsBody"></div>
         </div>
+        <div class="panel hidden" id="negSalesPanel">
+          <h2>🔴 المخزون السالب (بيع بلا رصيد) — لكل فرع <span class="badge" style="font-size:11px;background:#b91c1c;color:#fff">مدير / مبرمج</span></h2>
+          <p class="muted">أصناف نزل مخزونها تحت الصفر لأنها بِيعت بأكثر من الموجود في الفرع. كل صف يحتاج تأكيداً وجرداً لتسويته. تُحدَّث القائمة مع كل مزامنة، وتختفي الأصناف فور تسويتها.</p>
+          <div class="mini" id="negSalesSummary" style="margin:6px 0;font-weight:700"></div>
+          <div class="table-scroll" style="max-height:340px"><table>
+            <thead><tr><th>#</th><th>الكود</th><th>الصنف</th><th>الفرع</th><th>الكمية</th><th>آخر حركة</th></tr></thead>
+            <tbody id="negSalesBody"></tbody>
+          </table></div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn secondary" type="button" onclick="openTab('transfers');setTimeout(()=>{try{showTransfersSub('requiredCount')}catch(e){}},80)">فتح «جرد مطلوب» الكامل (تصدير / طباعة)</button>
+          </div>
+        </div>
         <div class="panel">
           <h2>لقطة محلية للعمل دون اتصال</h2>
           <div class="mini" style="margin-bottom:8px">إصدار التشغيل الحالي: <b id="settingsBuild" class="ltr">—</b> — إذا اختلف عن آخر إصدار منشور فهذا الجهاز يعمل نسخة قديمة (أعد تحميل الصفحة)</div>
@@ -2183,6 +2195,6 @@ window.BarcodeCam = {
 
 </script>
 <!-- BCAM:END -->
-<script src="app.js?v=20261217-2057"></script>
+<script src="app.js?v=20261219-1310"></script>
 </body>
 </html>

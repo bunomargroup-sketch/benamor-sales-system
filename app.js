@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261217-2057';
+const APP_BUILD='b20261219-1310';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -1612,7 +1612,7 @@ const TAB_RENDERERS={
   reports:()=>renderReports(),
   auditLog:()=>refreshAuditLog(),
   users:()=>renderRoles(),
-  settings:()=>{renderSettingsExpenseCategories(); renderProductOptionSettings(); renderColumnSettings();}
+  settings:()=>{renderSettingsExpenseCategories(); renderProductOptionSettings(); renderColumnSettings(); renderNegSalesSettings();}
 };
 const tabDirty={};
 function activeTabId(){const a=document.querySelector('nav button.active'); return a?.dataset.tab||'dashboard';}
@@ -2388,6 +2388,7 @@ function tidyNavGroups(){
 function canSelectSaleBranch(){return isManager()||currentRole?.role==='sales_purchase'}
 function applyPermissions(){
   const _dup=q('dupPaymentsBtn'); if(_dup)_dup.classList.toggle('hidden',!isManager()); q('gdrivePanel')?.classList.toggle('hidden',!isProgrammer());
+  q('negSalesPanel')?.classList.toggle('hidden',!(isManager()||isProgrammer())); /* (0204) لوحة البيع بالسالب — مدير/مبرمج */
   if(!appUser?.id){updateAuthUI();return;}
   currentRole=getUserRole()||currentRole||{role:'viewer'}; updateAuthUI();
   document.querySelectorAll('nav button[data-tab]').forEach(b=>{b.style.display=canTab(b.dataset.tab)?'block':'none'});
@@ -2410,6 +2411,8 @@ function applyPermissions(){
   /* (0116) عدّاد المراجعات المعلقة يظهر فور الدخول (لا ينتظر أول نبضة) —
      طلب واحد صغير، لا يرسم أي شاشة */
   try{ if(navigator.onLine) loadPriceReviewQueue().catch(()=>{}); }catch(_e){}
+  try{ renderNegSalesSettings(); }catch(_e){}
+  try{ maybeRemindNegativeStock(); }catch(_e){} /* (0204) تذكير يومي بالمخزون السالب في فرع المستخدم */
 }
 /* ═══ (20261012c) شريط الوصول السريع الدائم — طلب المالك: اختصارات ثابتة
    تحت الهيدر في كل الألسنة، لا قائمة منسدلة. يُبنى من مصدر الأذونات نفسه
@@ -6988,6 +6991,43 @@ function renderRequiredCount(){
     } else q('requiredCountSummary').textContent='';
   }
   if(q('requiredCountFoot')) q('requiredCountFoot').innerHTML=rows.length?`<tr><td colspan="6"><b>مجموع العجز</b></td><td><b style="color:var(--bad)">${money(rows.reduce((a,r)=>a+r.qty,0))}</b></td><td colspan="2" class="mini">${rows.length} صفاً</td></tr>`:'';
+}
+/* (0204) لوحة الإعدادات «المخزون السالب لكل فرع» (مدير/مبرمج) — نفس مصدر «جرد مطلوب» */
+function renderNegSalesSettings(){
+  const body=q('negSalesBody'); if(!body) return;
+  const rows=requiredCountRows();
+  const fmtDate=v=>{const d=String(v||''); return d?d.replace('T',' ').slice(0,16):'—';};
+  body.innerHTML=rows.map((r,i)=>`<tr><td>${i+1}</td><td class="ltr"><b>${esc(r.code)}</b></td><td>${r.name&&r.name!==r.code?esc(r.name):''}</td><td>${esc(r.loc)}</td><td style="color:var(--bad);font-weight:900">${money(r.qty)}</td><td class="ltr mini">${esc(fmtDate(r.lastMove))}</td></tr>`).join('')||'<tr><td colspan="6">لا توجد كميات سالبة — المخزون نظيف 🎉</td></tr>';
+  const sum=q('negSalesSummary');
+  if(sum){
+    if(rows.length){
+      const perLoc=locations.map(l=>({n:l.name,c:rows.filter(r=>r.loc===l.name).length})).filter(x=>x.c>0).map(x=>x.n+': '+x.c).join(' · ');
+      sum.textContent=rows.length+' صف سالب يخصّ '+new Set(rows.map(r=>r.code)).size+' صنفاً — '+perLoc;
+    } else sum.textContent='المخزون نظيف — لا بيع بالسالب حالياً 🎉';
+  }
+}
+/* (0204) تذكير يومي عند فتح المنظومة بالمخزون السالب (بِيع بأكثر من الموجود):
+   البائع يرى فرعه؛ المدير/المبرمج يريان كل الفروع. مرّة واحدة في اليوم لكل مستخدم
+   (مفتاح بالتاريخ) فيتكرّر كل يوم ما دام المشكل غير مُسوّى. تنبيه يوم البيع نفسه
+   موجود مسبقاً (تأكيد «بيع بدون مخزون» عند الحفظ). */
+function maybeRemindNegativeStock(){
+  try{
+    if(!appUser?.id || !currentRole) return;
+    if(!Array.isArray(stock) || !stock.length || !Array.isArray(locations) || !locations.length) return;
+    const all=requiredCountRows(); if(!all.length) return;
+    const mgr=isManager()||isProgrammer();
+    const myLoc=appUser?.branch_id||'';
+    const myLocName=locations.find(l=>l.id===myLoc)?.name||'';
+    const rows=mgr?all:all.filter(r=>r.loc===myLocName);
+    if(!rows.length) return;
+    const today=new Date().toISOString().slice(0,10);
+    const key='negStockReminded:'+appUser.identifier+':'+(mgr?'all':myLoc);
+    if(localStorage.getItem(key)===today) return;
+    localStorage.setItem(key,today);
+    const top=rows.slice(0,10).map(r=>'• '+r.code+(r.name&&r.name!==r.code?' — '+r.name:'')+(mgr?(' ('+r.loc+')'):'')+': '+money(r.qty)).join('\n');
+    const more=rows.length>10?('\n… و'+(rows.length-10)+' صنفاً آخر'):'';
+    uiAlert('يوجد '+rows.length+' صنف بمخزون سالب'+(mgr?'':' في فرعك')+' — بِيع بأكثر من الموجود، ويحتاج تأكيداً وجرداً لتسويته:\n\n'+top+more+'\n\nراجع الرفّ وسوِّ الفرق من «المبيعات ← جرد مطلوب». يتكرّر هذا التذكير يومياً حتى تُسوّى الفروقات.',{title:'🔴 مخزون سالب يحتاج تسوية'});
+  }catch(_e){}
 }
 function exportRequiredCountCsv(){
   const rows=requiredCountRows();
