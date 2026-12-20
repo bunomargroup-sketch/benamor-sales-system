@@ -131,11 +131,21 @@
     <!-- payment -->
     <div class="card">
       <h2>طريقة الدفع</h2>
-      <div class="seg" id="paySeg">
-        <button class="on" data-pay="cash" onclick="setPay('cash')">نقدي كامل</button>
-        <button data-pay="credit" onclick="setPay('credit')">آجل على الحساب</button>
+      <div class="row" style="gap:8px">
+        <button class="sec grow" onclick="payAllCash()">💵 نقدي كامل</button>
+        <button class="sec grow" onclick="payAllCredit()">📋 آجل كامل</button>
       </div>
-      <div id="payHint" class="muted" style="margin-top:8px">المبلغ كامل نقداً في الصندوق.</div>
+      <label>نقدي</label><input id="payCash" class="ltr" inputmode="decimal" value="0" oninput="payTouch()">
+      <label>تحويل بنكي</label><input id="payBank" class="ltr" inputmode="decimal" value="0" oninput="payTouch()">
+      <label>بطاقة</label><input id="payCard" class="ltr" inputmode="decimal" value="0" oninput="payTouch()">
+      <div id="sarrajSection" class="hidden" style="margin-top:12px">
+        <label>قسم الفاتورة <span class="muted">(مطلوب للتحويل/البطاقة في السراج)</span></label>
+        <div class="seg">
+          <button id="secBuild" onclick="setSection('building')">مواد بناء</button>
+          <button id="secSan" onclick="setSection('sanitary')">مواد صحية</button>
+        </div>
+      </div>
+      <div id="paySummary" class="muted" style="margin-top:12px;line-height:1.8"></div>
     </div>
   </div>
 
@@ -229,7 +239,8 @@ let session={ id:localStorage.getItem('bs_id')||'', code:localStorage.getItem('b
               uid:localStorage.getItem('bs_uid')||'', branchId:localStorage.getItem('bs_branch')||'',
               branchName:localStorage.getItem('bs_branchname')||'' };
 let locations=[], products=[], stockMap=new Map(), customers=[], financeAccounts=[];
-let cart=[], payMode='cash', picked=null, idemKey=null, busy=false, lastInvoice=null;
+let cart=[], picked=null, idemKey=null, busy=false, lastInvoice=null;
+let payEdited=false, saleSection=null;
 
 /* ════════════════ أدوات ════════════════ */
 const q=id=>document.getElementById(id);
@@ -316,13 +327,13 @@ function doLogout(){
 /* ════════════════ دخول التطبيق + تحميل البيانات ════════════════ */
 async function enterApp(){
   q('whoName').textContent=session.id; q('whoBranch').textContent=session.branchName||'';
-  newIdem(); cart=[]; renderCart(); setPay('cash');
+  newIdem(); cart=[]; payEdited=false; saleSection=null; renderCart();
   q('custName').value=''; q('custPhone').value=''; q('custMatch').textContent='';
   show('mainScreen');
   toast('جارٍ تحميل المنتجات…','ok',1500);
   try{
     const [prod,stk,cust,acc]=await Promise.all([
-      restAll('pos_product_stock_summary','code,name,brand,model,color,barcode,retail_price,wholesale_price','&order=code.asc'),
+      restAll('pos_product_stock_summary','code,name,brand,model,color,barcode,retail_price','&order=code.asc'),
       restAll('pos_stock','product_code,qty',`&location_id=eq.${encodeURIComponent(session.branchId)}`),
       restAll('pos_customers','id,name,phone,phone2','&order=name.asc'),
       rest('pos_finance_account_balances?select=id,name,account_type,location_id').catch(()=>[])
@@ -394,11 +405,29 @@ function renderCart(){
       <div class="lt">${money(c.qty*c.unit_price)}</div>
       <button class="xbtn" onclick="removeCart(${i})">🗑</button></div>`).join('');
   q('grandTotal').textContent=money(cartTotal())+' '+CURRENCY;
+  if(!payEdited){ q('payCash').value=String(cartTotal()); q('payBank').value='0'; q('payCard').value='0'; }
+  updatePaySummary();
 }
 
-/* ════════════════ طريقة الدفع ════════════════ */
-function setPay(m){ payMode=m; document.querySelectorAll('#paySeg button').forEach(b=>b.classList.toggle('on',b.dataset.pay===m));
-  q('payHint').textContent=m==='cash'?'المبلغ كامل نقداً في الصندوق.':'الفاتورة دَيْن على الزبون — يجب إدخال اسم الزبون ورقمه.'; }
+/* ════════════════ طريقة الدفع (مثل المنظومة: نقدي/تحويل/بطاقة/آجل/مختلط) ════════════════ */
+const payNum=id=>Math.max(0,Number(q(id).value||0));
+function isSarrajBranch(){ return /سراج/.test(String(session.branchName||'')); }
+function payTouch(){ payEdited=true; updatePaySummary(); }
+function payAllCash(){ payEdited=true; q('payCash').value=String(cartTotal()); q('payBank').value='0'; q('payCard').value='0'; updatePaySummary(); }
+function payAllCredit(){ payEdited=true; q('payCash').value='0'; q('payBank').value='0'; q('payCard').value='0'; updatePaySummary(); }
+function setSection(s){ saleSection=s; q('secBuild').classList.toggle('on',s==='building'); q('secSan').classList.toggle('on',s==='sanitary'); }
+function updatePaySummary(){
+  const total=cartTotal(), cash=payNum('payCash'), bank=payNum('payBank'), card=payNum('payCard');
+  const paid=cash+bank+card, rem=total-paid;
+  const needSec=isSarrajBranch() && (bank>0||card>0);
+  q('sarrajSection').classList.toggle('hidden',!needSec);
+  if(!needSec) saleSection=null, q('secBuild')?.classList.remove('on'), q('secSan')?.classList.remove('on');
+  let s=`المدفوع: <b>${money(paid)}</b> ${CURRENCY}`;
+  if(rem>0.001) s+=` · <span style="color:var(--warn)">الباقي آجل: ${money(rem)} ${CURRENCY}</span> (يتطلب زبوناً)`;
+  else if(rem<-0.001) s+=` · <span style="color:var(--bad)">زيادة: ${money(-rem)} — صحّح المبالغ</span>`;
+  else s+=` · <span style="color:var(--good)">مدفوعة بالكامل</span>`;
+  q('paySummary').innerHTML=s;
+}
 
 /* ════════════════ الزبون ════════════════ */
 function matchCustomer(phone){ const n=normPhone(phone); if(!n) return null; return customers.find(c=>normPhone(c.phone)===n)||customers.find(c=>normPhone(c.phone2)===n)||null; }
@@ -420,6 +449,8 @@ function cashAccountId(){
   return financeAccounts.find(a=>a.account_type==='cash'&&a.location_id===session.branchId)?.id
       || financeAccounts.find(a=>a.account_type==='cash')?.id || null;
 }
+function bankAccountId(){ return financeAccounts.find(a=>a.account_type==='bank')?.id || null; }
+function cardAccountId(){ return financeAccounts.find(a=>a.account_type==='card')?.id || bankAccountId(); }
 
 /* ════════════════ تسجيل الفاتورة ════════════════ */
 async function saveInvoice(){
@@ -427,27 +458,32 @@ async function saveInvoice(){
   if(!cart.length){ toast('أضف صنفاً واحداً على الأقل','warn'); return; }
   const total=cartTotal();
   if(!(total>0)){ toast('إجمالي الفاتورة يجب أن يكون أكبر من صفر','warn'); return; }
+  const cash=payNum('payCash'), bank=payNum('payBank'), card=payNum('payCard');
+  const paid=cash+bank+card, balance_due=Math.round((total-paid)*100)/100;
+  if(balance_due<-0.001){ toast('المدفوع أكبر من إجمالي الفاتورة — صحّح المبالغ','warn'); return; }
+  if(isSarrajBranch() && (bank>0||card>0) && !saleSection){ toast('اختر قسم الفاتورة (مواد بناء أو صحية) — مطلوب للتحويل/البطاقة في السراج','warn'); return; }
   busy=true; q('saveBtn').disabled=true;
   try{
-    const isCredit=payMode==='credit';
+    const isCredit=balance_due>0.001;
     const customer_id=await resolveCustomer(isCredit);
-    let payments=[], paid=0, balance_due=0, method='cash';
-    if(isCredit){ balance_due=total; method='credit'; }
-    else{
-      const acc=cashAccountId();
-      if(!acc) throw new Error('لا يوجد حساب صندوق لفرعك — أبلغ الإدارة لإعداده');
-      payments=[{payment_method:'cash',amount:total,account_id:acc,notes:''}]; paid=total; method='cash';
-    }
+    const payments=[];
+    if(cash>0){ const a=cashAccountId(); if(!a) throw new Error('لا يوجد حساب صندوق لفرعك — أبلغ الإدارة'); payments.push({payment_method:'cash',amount:cash,account_id:a,notes:''}); }
+    if(bank>0){ const a=bankAccountId(); if(!a) throw new Error('لا يوجد حساب بنكي للتحويل — أبلغ الإدارة'); payments.push({payment_method:'bank_transfer',amount:bank,account_id:a,notes:''}); }
+    if(card>0){ const a=cardAccountId(); if(!a) throw new Error('لا يوجد حساب للبطاقة — أبلغ الإدارة'); payments.push({payment_method:'card',amount:card,account_id:a,notes:''}); }
+    const method = isCredit ? 'credit' : (payments.length>1 ? 'mixed' : (payments[0]?.payment_method||'cash'));
+    const methodLabel = isCredit ? (paid>0?'مختلط + آجل':'آجل') : (payments.length>1?'مختلط':({cash:'نقدي',bank_transfer:'تحويل',card:'بطاقة'}[method]||method));
     const body={ invoice_no:null, sale_date:new Date().toISOString().slice(0,10), location_id:session.branchId,
       customer_id:customer_id||null, payment_method:method, subtotal:total, discount:0, total, paid_amount:paid,
-      balance_due, status:'posted', notes:'بيع متنقّل', created_by:session.id };
+      balance_due:Math.max(0,balance_due), status:'posted', notes:'بيع متنقّل', created_by:session.id };
     const items=cart.map(c=>({product_code:c.product_code,product_name:c.product_name,qty:c.qty,
       unit_price:c.unit_price, line_discount:0, discount_text:'', line_total:c.qty*c.unit_price}));
     toast('جارٍ التسجيل…','ok',1500);
     const res=await rest('rpc/post_sale_transaction',{method:'POST',headers:{Prefer:'return=representation'},
       body:JSON.stringify({p_sale:body,p_items:items,p_payments:payments,p_idempotency_key:idemKey,p_user_identifier:session.id})});
     const sale=Array.isArray(res)?res[0]:res;
-    lastInvoice={ no:sale?.invoice_no||'(تلقائي)', total, method:isCredit?'آجل':'نقدي',
+    /* قسم السراج يُحفظ بدالة منفصلة بعد إنشاء الفاتورة */
+    if(saleSection && sale?.id){ try{ await rest('rpc/pos_set_sale_section',{method:'POST',body:JSON.stringify({p_sale_id:sale.id,p_section:saleSection})}); }catch(secErr){ toast('حُفظت الفاتورة لكن تعذّر حفظ القسم: '+(secErr.message||''),'warn',4000); } }
+    lastInvoice={ no:sale?.invoice_no||'(تلقائي)', total, method:methodLabel,
       customer:q('custName').value.trim()||(isCredit?'—':'نقدي'), items:items.slice(), date:body.sale_date };
     // خصم المخزون محلياً ليعكس الواقع في الجلسة
     for(const it of items){ const k=it.product_code.toLowerCase(); stockMap.set(k,(stockMap.get(k)||0)-it.qty); }
@@ -463,7 +499,7 @@ async function saveInvoice(){
     toast('تعذّر الحفظ: '+friendly,'err',4500);
   }finally{ busy=false; q('saveBtn').disabled=false; }
 }
-function newInvoice(){ newIdem(); cart=[]; renderCart(); setPay('cash'); q('custName').value=''; q('custPhone').value=''; q('custMatch').textContent=''; show('mainScreen'); }
+function newInvoice(){ newIdem(); cart=[]; payEdited=false; saleSection=null; renderCart(); q('custName').value=''; q('custPhone').value=''; q('custMatch').textContent=''; show('mainScreen'); }
 
 /* ════════════════ الطباعة ════════════════ */
 function printInvoice(){
