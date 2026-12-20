@@ -1,0 +1,17 @@
+{
+  "name": "بيع سريع - مجموعة بن عمر",
+  "short_name": "بيع سريع",
+  "description": "تسجيل فواتير البيع مباشرة في منظومة بن عمر",
+  "start_url": "seller.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    { "src": "logo-benamor.jpeg", "sizes": "512x512", "type": "image/jpeg", "purpose": "any" },
+    { "src": "logo-benamor.jpeg", "sizes": "192x192", "type": "image/jpeg", "purpose": "any maskable" }
+  ]
+}
