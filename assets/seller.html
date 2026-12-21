@@ -50,6 +50,7 @@
   .res{ padding:12px 6px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; gap:10px; align-items:center; cursor:pointer; }
   .res:active{ background:var(--card2); }
   .res .nm{ font-size:15px; font-weight:700; } .res .meta{ font-size:11px; color:var(--muted); direction:ltr; text-align:right; }
+  .res .bm{ font-size:12px; color:var(--txt); font-weight:600; margin-top:1px; } .res .bm .lbl{ color:var(--muted); font-weight:400; }
   .res .pr{ font-weight:800; color:var(--blue); direction:ltr; white-space:nowrap; text-align:left; }
   .res .av{ font-size:11px; } .av.pos{ color:var(--good); } .av.zero{ color:var(--warn); } .av.neg{ color:var(--bad); }
   .big{ font-size:19px; text-align:center; font-weight:800; }
@@ -229,7 +230,7 @@
 /* ════════════════ إعداد ════════════════ */
 const SUPABASE_URL="https://kkqbkumobeimwuscxztu.supabase.co";
 const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0";
-const APP_VER="1.2 (20261221)";
+const APP_VER="1.3 (20261221)";
 const CURRENCY="د.ل";
 document.getElementById('verLabel').textContent=APP_VER;
 
@@ -387,10 +388,13 @@ function runSearch(){
   if(!hits.length){ q('searchResults').innerHTML='<div class="spin">لا نتائج لـ «'+esc(t)+'» <span class="muted">(ضمن '+products.length+' منتج)</span></div>'; return; }
   q('searchResults').innerHTML=hits.map(p=>{
     const av=availOf(p.code); const cls=av>0?'pos':(av===0?'zero':'neg');
-    const bm=[p.brand,p.model].filter(Boolean).join(' · ');
+    let bm='';
+    if(p.brand) bm+='<span class="lbl">العلامة:</span> '+esc(p.brand);
+    if(p.model) bm+=(bm?' · ':'')+'<span class="lbl">الموديل:</span> '+esc(p.model);
     return `<div class="res" onclick="pickProduct('${esc(p.code)}')">
       <div><div class="nm">${esc(p.name||p.code)}</div>
-        <div class="meta">${esc(p.code)}${bm?' · '+esc(bm):''}</div>
+        ${bm?'<div class="bm">'+bm+'</div>':''}
+        <div class="meta">${esc(p.code)}</div>
         <div class="av ${cls}">المتوفر: ${money(av)}</div></div>
       <div class="pr">${money(p.retail_price)} ${esc(CURRENCY)}</div></div>`;
   }).join('');
