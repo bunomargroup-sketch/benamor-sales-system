@@ -63,7 +63,7 @@
           padding:11px 16px; border-radius:12px; font-size:14px; z-index:50; max-width:90%; text-align:center; box-shadow:0 8px 24px rgba(0,0,0,.4); }
   .toast.ok{ border-color:var(--good); } .toast.warn{ border-color:var(--warn); } .toast.err{ border-color:var(--bad); }
   .overlay{ position:fixed; inset:0; background:#000; z-index:40; display:flex; flex-direction:column; }
-  #scanVideo{ flex:1; width:100%; object-fit:cover; }
+  #scanVideo{ width:100%; height:100%; object-fit:cover; background:#000; }
   .scanbar{ padding:12px; display:flex; gap:10px; background:#000; }
   .spin{ text-align:center; color:var(--muted); padding:24px; }
   .err{ color:var(--bad); font-size:14px; line-height:1.7; }
@@ -229,7 +229,7 @@
 /* ════════════════ إعداد ════════════════ */
 const SUPABASE_URL="https://kkqbkumobeimwuscxztu.supabase.co";
 const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0";
-const APP_VER="1.1 (20261221)";
+const APP_VER="1.2 (20261221)";
 const CURRENCY="د.ل";
 document.getElementById('verLabel').textContent=APP_VER;
 
@@ -417,13 +417,25 @@ function addPickedToCart(){
 }
 function removeCart(i){ cart.splice(i,1); renderCart(); }
 function cartTotal(){ return cart.reduce((a,c)=>a+c.qty*c.unit_price,0); }
+function setCartQty(i,v){ let n=Number(v); if(!(n>0)){ toast('الكمية يجب أن تكون أكبر من صفر','warn'); } else { cart[i].qty=n; } renderCart(); }
+function setCartPrice(i,v){ let n=Number(v); if(n>=0){ cart[i].unit_price=n; } renderCart(); }
+function bumpCartQty(i,d){ let n=(cart[i].qty||0)+d; if(n<1)n=1; cart[i].qty=n; renderCart(); }
 function renderCart(){
   q('cartEmpty').style.display=cart.length?'none':'';
-  q('cartList').innerHTML=cart.map((c,i)=>`<div class="cart-row">
+  q('cartList').innerHTML=cart.map((c,i)=>`<div class="cart-row" style="flex-wrap:wrap">
       <div class="grow"><div class="nm">${esc(c.product_name)}</div>
-        <div class="sub">${money(c.qty)} × ${money(c.unit_price)}</div></div>
-      <div class="lt">${money(c.qty*c.unit_price)}</div>
-      <button class="xbtn" onclick="removeCart(${i})">🗑</button></div>`).join('');
+        <div class="sub">${esc(c.product_code)}</div></div>
+      <button class="xbtn" onclick="removeCart(${i})">🗑</button>
+      <div style="flex-basis:100%;display:flex;gap:7px;align-items:center;margin-top:8px">
+        <div class="stepper" style="flex:1;gap:5px">
+          <button class="sec" style="width:42px;padding:7px 0;font-size:20px" onclick="bumpCartQty(${i},-1)">−</button>
+          <input class="grow" inputmode="decimal" value="${c.qty}" onchange="setCartQty(${i},this.value)" style="padding:8px;text-align:center;font-weight:800;font-size:16px">
+          <button class="sec" style="width:42px;padding:7px 0;font-size:20px" onclick="bumpCartQty(${i},1)">+</button>
+        </div>
+        <span class="muted">×</span>
+        <input class="ltr" inputmode="decimal" value="${c.unit_price}" onchange="setCartPrice(${i},this.value)" style="width:92px;padding:8px;text-align:center;font-weight:700;font-size:16px">
+        <span class="lt" style="min-width:66px;text-align:left">${money(c.qty*c.unit_price)}</span>
+      </div></div>`).join('');
   q('grandTotal').textContent=money(cartTotal())+' '+CURRENCY;
   if(!payEdited){ q('payCash').value=String(cartTotal()); q('payBank').value='0'; q('payCard').value='0'; }
   updatePaySummary();
@@ -545,15 +557,33 @@ async function startScan(){
   if(!('BarcodeDetector' in window)){ toast('متصفحك لا يدعم مسح الباركود — استعمل البحث النصّي','warn',3500); return; }
   try{
     const ov=document.createElement('div'); ov.className='overlay'; ov.id='scanOv';
-    ov.innerHTML='<video id="scanVideo" playsinline></video><div class="scanbar"><button class="badbtn" style="flex:1" onclick="stopScan()">إغلاق</button></div>';
+    ov.innerHTML=`<div style="position:relative;flex:1;overflow:hidden">
+        <video id="scanVideo" playsinline autoplay muted></video>
+        <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none">
+          <div style="width:72%;max-width:320px;height:120px;border:3px solid #38bdf8;border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)"></div>
+        </div>
+        <div style="position:absolute;bottom:8px;left:0;right:0;text-align:center;color:#cbd5e1;font-size:12px">وجّه الكود داخل الإطار · انقر الشاشة لإعادة التركيز</div>
+      </div>
+      <div class="scanbar"><button class="sec" id="torchBtn" style="flex:0 0 auto;width:64px;display:none" onclick="toggleTorch()">🔦</button><button class="badbtn" style="flex:1" onclick="stopScan()">إغلاق</button></div>`;
     document.body.appendChild(ov);
-    scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    /* دقّة عالية + كاميرا خلفية + تركيز مستمر = كود واضح غير مضبّب */
+    scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
     const v=q('scanVideo'); v.srcObject=scanStream; await v.play();
-    const det=new BarcodeDetector();
-    const tick=async()=>{ if(!scanStream) return; try{ const codes=await det.detect(v); if(codes&&codes.length){ const raw=codes[0].rawValue; stopScan(); q('searchInput').value=raw; const p=products.find(x=>String(x.barcode||'')===String(raw)||String(x.code)===String(raw)); if(p){ pickProduct(p.code); } else { runSearch(); toast('باركود: '+raw,'ok'); } return; } }catch(_e){} requestAnimationFrame(tick); };
+    const track=scanStream.getVideoTracks()[0];
+    try{ const caps=track.getCapabilities?track.getCapabilities():{};
+      const adv=[]; if(caps.focusMode && caps.focusMode.includes('continuous')) adv.push({focusMode:'continuous'});
+      if(adv.length) await track.applyConstraints({advanced:adv});
+      if(caps.torch){ const tb=q('torchBtn'); if(tb) tb.style.display='block'; }
+    }catch(_e){}
+    /* نقرة على الفيديو = إعادة تركيز لمرة واحدة (مفيد للأكواد القريبة) */
+    v.addEventListener('click',async()=>{ try{ const caps=track.getCapabilities?track.getCapabilities():{}; if(caps.focusMode&&caps.focusMode.includes('single-shot')){ await track.applyConstraints({advanced:[{focusMode:'single-shot'}]}); setTimeout(()=>{try{ if(caps.focusMode.includes('continuous')) track.applyConstraints({advanced:[{focusMode:'continuous'}]}); }catch(_e){}},700); } }catch(_e){} });
+    const det=new BarcodeDetector({formats:['ean_13','ean_8','code_128','code_39','upc_a','upc_e','itf','codabar','qr_code']});
+    let last=0;
+    const tick=async()=>{ if(!scanStream) return; const now=Date.now(); if(now-last>120){ last=now; try{ const codes=await det.detect(v); if(codes&&codes.length){ const raw=codes[0].rawValue; stopScan(); q('searchInput').value=raw; const p=products.find(x=>String(x.barcode||'')===String(raw)||String(x.code)===String(raw)); if(p){ pickProduct(p.code); } else { runSearch(); toast('باركود: '+raw,'ok'); } return; } }catch(_e){} } requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
-  }catch(e){ toast('تعذّر فتح الكاميرا','err',3000); stopScan(); }
+  }catch(e){ toast('تعذّر فتح الكاميرا — تأكّد من السماح بالوصول','err',3500); stopScan(); }
 }
+async function toggleTorch(){ try{ const t=scanStream&&scanStream.getVideoTracks()[0]; if(!t)return; const on=!(t.__torch); await t.applyConstraints({advanced:[{torch:on}]}); t.__torch=on; }catch(_e){} }
 function stopScan(){ if(scanStream){ scanStream.getTracks().forEach(t=>t.stop()); scanStream=null; } q('scanOv')?.remove(); }
 
 /* ════════════════ إقلاع ════════════════ */
