@@ -229,7 +229,7 @@
 /* ════════════════ إعداد ════════════════ */
 const SUPABASE_URL="https://kkqbkumobeimwuscxztu.supabase.co";
 const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0";
-const APP_VER="1.0 (20261220)";
+const APP_VER="1.1 (20261221)";
 const CURRENCY="د.ل";
 document.getElementById('verLabel').textContent=APP_VER;
 
@@ -330,7 +330,12 @@ async function enterApp(){
   newIdem(); cart=[]; payEdited=false; saleSection=null; renderCart();
   q('custName').value=''; q('custPhone').value=''; q('custMatch').textContent='';
   show('mainScreen');
-  toast('جارٍ تحميل المنتجات…','ok',1500);
+  await loadData(true);
+}
+let lastLoadError='';
+async function loadData(firstTime){
+  if(firstTime) toast('جارٍ تحميل المنتجات…','ok',1500);
+  lastLoadError='';
   try{
     const [prod,stk,cust,acc]=await Promise.all([
       restAll('pos_product_stock_summary','code,name,brand,model,color,barcode,retail_price','&order=code.asc'),
@@ -341,30 +346,45 @@ async function enterApp(){
     products=(prod||[]).map(p=>({...p,_hay:(String(p.code||'')+' '+String(p.name||'')+' '+String(p.brand||'')+' '+String(p.model||'')+' '+String(p.color||'')+' '+String(p.barcode||'')).toLowerCase()}));
     stockMap=new Map((stk||[]).map(s=>[String(s.product_code||'').toLowerCase(),Number(s.qty||0)]));
     customers=cust||[]; financeAccounts=acc||[];
-    localStorage.setItem('bs_cache_prod',JSON.stringify(products.slice(0,8000)));
-    localStorage.setItem('bs_cache_stk',JSON.stringify([...stockMap]));
-    localStorage.setItem('bs_cache_cust',JSON.stringify(customers.slice(0,6000)));
-    localStorage.setItem('bs_cache_acc',JSON.stringify(financeAccounts));
+    try{ localStorage.setItem('bs_cache_prod',JSON.stringify(products.slice(0,8000)));
+      localStorage.setItem('bs_cache_stk',JSON.stringify([...stockMap]));
+      localStorage.setItem('bs_cache_cust',JSON.stringify(customers.slice(0,6000)));
+      localStorage.setItem('bs_cache_acc',JSON.stringify(financeAccounts)); }catch(_e){}
     toast('جاهز — '+products.length+' منتج','ok',1800);
+    return products.length;
   }catch(e){
-    // fallback على الكاش المحلي
+    lastLoadError=String(e&&e.message||e);
     try{ products=JSON.parse(localStorage.getItem('bs_cache_prod')||'[]'); stockMap=new Map(JSON.parse(localStorage.getItem('bs_cache_stk')||'[]'));
          customers=JSON.parse(localStorage.getItem('bs_cache_cust')||'[]'); financeAccounts=JSON.parse(localStorage.getItem('bs_cache_acc')||'[]'); }catch(_e){}
-    toast('تعذّر التحديث — أعمل على آخر نسخة محفوظة','warn',3200);
+    toast('تعذّر التحميل: '+lastLoadError,'err',4500);
+    return products.length;
   }
+}
+async function reloadData(){
+  const r=q('searchResults'); if(r) r.innerHTML='<div class="spin">جارٍ إعادة التحميل…</div>';
+  await loadData(false);
+  runSearch();
 }
 
 /* ════════════════ البحث والاختيار ════════════════ */
-function openSearch(){ q('searchInput').value=''; q('searchResults').innerHTML='<div class="spin">اكتب للبحث…</div>'; show('searchScreen'); setTimeout(()=>q('searchInput').focus(),120); }
+function emptyHint(label){
+  if(products.length===0){
+    return `<div class="spin"><div class="err">لم تُحمّل أي منتجات (0).${lastLoadError?'<br>السبب: '+esc(lastLoadError):''}</div>
+      <button class="warnbtn" style="width:auto;padding:10px 18px;margin-top:12px" onclick="reloadData()">🔄 إعادة تحميل المنتجات</button></div>`;
+  }
+  return `<div class="spin">${esc(label)} <span class="muted">(${products.length} منتج محمّل)</span></div>`;
+}
+function openSearch(){ q('searchInput').value=''; q('searchResults').innerHTML=emptyHint('اكتب للبحث…'); show('searchScreen'); setTimeout(()=>q('searchInput').focus(),120); }
 function closeSearch(){ show('mainScreen'); }
 function backToSearch(){ show('searchScreen'); }
 function availOf(code){ return stockMap.get(String(code||'').toLowerCase())||0; }
 function runSearch(){
   const t=q('searchInput').value.trim().toLowerCase();
-  if(!t){ q('searchResults').innerHTML='<div class="spin">اكتب للبحث…</div>'; return; }
+  if(!t){ q('searchResults').innerHTML=emptyHint('اكتب للبحث…'); return; }
+  if(products.length===0){ q('searchResults').innerHTML=emptyHint(''); return; }
   const terms=t.split(/\s+/).filter(Boolean);
   const hits=products.filter(p=>terms.every(w=>p._hay.includes(w))).slice(0,40);
-  if(!hits.length){ q('searchResults').innerHTML='<div class="spin">لا نتائج لـ «'+esc(t)+'»</div>'; return; }
+  if(!hits.length){ q('searchResults').innerHTML='<div class="spin">لا نتائج لـ «'+esc(t)+'» <span class="muted">(ضمن '+products.length+' منتج)</span></div>'; return; }
   q('searchResults').innerHTML=hits.map(p=>{
     const av=availOf(p.code); const cls=av>0?'pos':(av===0?'zero':'neg');
     const bm=[p.brand,p.model].filter(Boolean).join(' · ');
