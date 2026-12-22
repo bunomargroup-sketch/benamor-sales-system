@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261222-1744';
+const APP_BUILD='b20261222-2119';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -7972,6 +7972,50 @@ function getSaleItems(){
     const ref_invoice_no=String(tr.dataset?.refInvoice||'').trim(); /* (0135) ربط اختياري بالفاتورة الأصلية لسطر المرتجع */
     return {product_code:code||name, product_name:name, qty, unit_price, line_discount, discount_text, line_total:sign*Math.max(0,baseAbs-line_discount), ...(ref_invoice_no?{ref_invoice_no}:{})};
   }).filter(x=>x.product_name && x.qty!==0);
+}
+
+/* (طلب المالك) «حفظ كمبدئية» من شاشة البيع: يسجّل أصناف الفاتورة الحالية
+   كفاتورة مبدئية (عرض سعر) في pos_proformas دون أي أثر على المخزون أو
+   المالية — مستند عرض سعر فقط. يُبقي عربة البيع كما هي حتى يتابع المستخدم
+   البيع أو يبدأ فاتورة جديدة بنفسه. أسطر المرتجع (كمية سالبة) تُستبعَد. */
+async function saveSaleAsProforma(){
+  if(window.__busy) return;
+  const raw=getSaleItems();
+  const items=raw.filter(x=>x.qty>0).map(it=>({
+    product_code:it.product_code, product_name:it.product_name, qty:it.qty,
+    unit_price:it.unit_price, line_discount:it.line_discount||0,
+    discount_text:it.discount_text||'', line_total:it.line_total
+  }));
+  if(!items.length){ toast('أضف صنفاً واحداً على الأقل (بكمية موجبة) لحفظ فاتورة مبدئية','warn'); return; }
+  /* الفرع: نفس منطق حفظ البيع (غير المدير مقيّد بفرعه) */
+  let location_id = canSelectSaleBranch() ? q('saleLocation').value : (appUser?.branch_id || q('saleLocation').value);
+  if(!location_id){ toast('اختر فرع البيع','warn'); return; }
+  const customer_id=q('saleCustomer')?.value||null;
+  const c=customers.find(x=>x.id===customer_id);
+  const customer_name=(c?.name)||(q('saleNewCustomerName')?.value||'').trim()||null;
+  const customer_phone=(c?.phone)||(q('saleNewCustomerPhone')?.value||'').trim()||null;
+  const subtotal=items.reduce((a,x)=>a+Number(x.line_total||0),0);
+  const discount=moneyVal(q('saleDiscount')?.value||0);
+  const total=Math.max(0, subtotal-discount);
+  const body={
+    proforma_no:null,
+    proforma_date:(q('saleDate')?.value||todayStr()),
+    location_id, customer_id, customer_name, customer_phone,
+    subtotal, discount, total, status:'draft',
+    notes:(q('saleNotes')?.value||'').trim()||null
+  };
+  window.__busy=true;
+  try{
+    showLoading(true);
+    const pr=await api('pos_proformas',{method:'POST',body:{...body,created_by:appUser?.identifier||''}});
+    const id=pr[0].id;
+    await api('pos_proforma_items',{method:'POST',body:items.map(it=>({...it,proforma_id:id}))});
+    toast('تم حفظها كفاتورة مبدئية رقم '+(pr[0].proforma_no||String(id).slice(0,8))+' — تجدها في «فواتير مبدئية». عربة البيع لم تُمسّ.','success');
+    await refreshParts(['proformas']);
+  }catch(err){
+    console.error(err);
+    toast('تعذّر حفظ الفاتورة المبدئية: '+(err?.message||err)+' — تأكد من تفعيل ميزة الفواتير المبدئية','error');
+  }finally{ showLoading(false); window.__busy=false; }
 }
 
 function getSalePaymentBreakdown(){

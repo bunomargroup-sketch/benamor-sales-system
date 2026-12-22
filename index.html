@@ -23,7 +23,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="app.css?v=20261222-1744">
+<link rel="stylesheet" href="app.css?v=20261222-2119">
 </head>
 <body class="auth-locked">
   <header>
@@ -503,6 +503,7 @@
                 <button class="btn secondary hidden" id="saleFinishCancelEditBtn" type="button" onclick="resetSaleFormWithConfirm()">إلغاء التعديل</button>
 
                 <button class="btn secondary" type="button" onclick="resetSaleFormWithConfirm()">فاتورة جديدة</button>
+                <button class="btn secondary" type="button" id="saleSaveProformaBtn" onclick="saveSaleAsProforma()" title="تسجيل أصناف الفاتورة الحالية كفاتورة مبدئية (عرض سعر) — لا أثر على المخزون أو المالية، وعربة البيع تبقى كما هي">📄 حفظ كمبدئية</button>
                 <button class="btn" id="salePayBtn" type="button" onclick="openSalePaymentScreen()"><i class="ti ti-cash"></i> الدفع <b class="kbd">F6</b></button>
               </div>
             </div>
@@ -2210,6 +2211,6 @@ window.BarcodeCam = {
 
 </script>
 <!-- BCAM:END -->
-<script src="app.js?v=20261222-1744"></script>
+<script src="app.js?v=20261222-2119"></script>
 </body>
 </html>
