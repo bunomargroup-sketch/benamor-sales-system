@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261220-1858';
+const APP_BUILD='b20261222-1607';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -4440,10 +4440,16 @@ async function openCustomerLedger(id){openTab('customers'); q('customerLedgerCus
   renderCustomerLedger(); }
 function renderCustomerLedger(){
   const cid=q('customerLedgerCustomer')?.value||'';
-  const rows=customerLedger.filter(l=>l.customer_id===cid).sort((a,b)=> new Date(a.entry_date+'T00:00:00')-new Date(b.entry_date+'T00:00:00') || new Date(a.created_at)-new Date(b.created_at));
-  let running=0;
+  const from=q('customerStmtFrom')?.value||''; const to=q('customerStmtTo')?.value||'';
+  const allRows=customerLedger.filter(l=>l.customer_id===cid).sort((a,b)=> new Date(a.entry_date+'T00:00:00')-new Date(b.entry_date+'T00:00:00') || new Date(a.created_at)-new Date(b.created_at));
+  /* رصيد ما قبل الفترة + حركات داخل الفترة (فارغ = كل السجل) */
+  let opening=0; const rows=[];
+  allRows.forEach(l=>{ if(from && l.entry_date<from){ opening+=Number(l.debit||0)-Number(l.credit||0); return; } if(to && l.entry_date>to) return; rows.push(l); });
+  let running=opening;
   const isAdminL=isManager();
-  const rendered=rows.map(l=>{running += Number(l.debit||0)-Number(l.credit||0);
+  const lines=[];
+  if(from) lines.push(`<tr style="background:#f1f5f9"><td>${esc(from)}</td><td>رصيد ما قبل الفترة</td><td>—</td><td>${opening>0?money(opening):''}</td><td>${opening<0?money(-opening):''}</td><td><b>${money(running)}</b></td></tr>`);
+  rows.forEach(l=>{running += Number(l.debit||0)-Number(l.credit||0);
     /* زر تعديل الرصيد الافتتاحي — جاء من المنظومة القديمة أو من نموذج الإضافة، طلب المالك إمكانية تعديله */
     const openBtn=(l.entry_type==='opening'&&isAdminL)
       ?` <button class="btn secondary" type="button" style="padding:2px 7px" title="تعديل الرصيد الافتتاحي" onclick="openOpeningEditModal('${l.customer_id}')">✏️</button>`:'';
@@ -4451,10 +4457,20 @@ function renderCustomerLedger(){
     const linkedPayMove=(l.entry_type==='payment')?findLedgerPaymentMove(l.id):null;
     const payBtn=(l.entry_type==='payment'&&isAdminL&&linkedPayMove)
       ?` <button class="btn secondary" type="button" style="padding:2px 7px" title="تعديل دفعة الزبون" onclick="openCustomerLedgerPaymentEdit('${l.id}')">✏️</button>`:'';
-    return `<tr><td>${esc(l.entry_date)}</td><td>${esc(typeLabel(l.entry_type))}</td><td>${esc(l.description||'')}${openBtn}${payBtn}</td><td>${money(l.debit)}</td><td>${money(l.credit)}</td><td><b>${money(running)}</b></td></tr>`}).reverse().join('');
-  const bal=rows.reduce((a,l)=>a+Number(l.debit||0)-Number(l.credit||0),0);
+    lines.push(`<tr><td>${esc(l.entry_date)}</td><td>${esc(typeLabel(l.entry_type))}</td><td>${esc(l.description||'')}${openBtn}${payBtn}</td><td>${money(l.debit)}</td><td>${money(l.credit)}</td><td><b>${money(running)}</b></td></tr>`);
+  });
+  const rendered=lines.reverse().join('');
+  const bal=allRows.reduce((a,l)=>a+Number(l.debit||0)-Number(l.credit||0),0);   /* الرصيد الكلّي (كل السجل) ليطابق قائمة الزبائن */
   q('customerLedgerBalance').textContent=money(bal); q('customerLedgerStatus').innerHTML=badgeCustomer(bal);
-  q('customerLedgerBody').innerHTML = cid ? (rendered || '<tr><td colspan="6">لا توجد حركات لهذا الزبون.</td></tr>') : '<tr><td colspan="6">اختر الزبون أولاً.</td></tr>';
+  /* ملخّص الفترة */
+  const sumEl=q('customerStmtSummary');
+  if(sumEl){
+    if(cid && (from||to)){
+      const sumD=rows.reduce((a,l)=>a+Number(l.debit||0),0), sumC=rows.reduce((a,l)=>a+Number(l.credit||0),0);
+      sumEl.innerHTML=`الفترة: ${esc(from||'البداية')} ← ${esc(to||'الآن')} · رصيد افتتاحي: <b>${money(opening)}</b> · مجموع على الزبون: <b>${money(sumD)}</b> · مجموع الدفعات/له: <b>${money(sumC)}</b> · رصيد ختامي للفترة: <b>${money(opening+sumD-sumC)}</b>`;
+    } else sumEl.innerHTML='';
+  }
+  q('customerLedgerBody').innerHTML = cid ? (rendered || '<tr><td colspan="6">لا توجد حركات لهذا الزبون في هذه الفترة.</td></tr>') : '<tr><td colspan="6">اختر الزبون أولاً.</td></tr>';
 }
 
 /* ═══ تعديل الرصيد الافتتاحي للزبون (المدير فقط، عبر set_customer_opening_balance الذرّية) ═══ */
@@ -4751,17 +4767,220 @@ function renderLedger(){
   /* فلتر الفرع يظهر فقط للموردين ذوي الحسابات المنفصلة */
   const bfEl=q('ledgerBranchFilter'); if(bfEl) bfEl.style.display = (sid && split) ? '' : 'none';
   const bfEff = split ? bf : '';                                  /* المورّد العادي: رصيد واحد موحّد دائماً */
+  const from=q('ledgerStmtFrom')?.value||''; const to=q('ledgerStmtTo')?.value||'';
   /* الحركات — تحترم فلتر الفرع ('__none__' = غير مخصّص) */
-  const rows = all.filter(l=>{ if(!bfEff) return true; const k=String(l.location_id||''); return bfEff==='__none__' ? k==='' : k===bfEff; })
+  const branchRows = all.filter(l=>{ if(!bfEff) return true; const k=String(l.location_id||''); return bfEff==='__none__' ? k==='' : k===bfEff; })
     .sort((a,b)=> new Date(a.entry_date+'T00:00:00')-new Date(b.entry_date+'T00:00:00') || new Date(a.created_at)-new Date(b.created_at));
-  let running=0;
+  /* رصيد ما قبل الفترة + حركات داخل الفترة (فارغ = كل السجل) */
+  let opening=0; const rows=[];
+  branchRows.forEach(l=>{ if(from && l.entry_date<from){ opening+=Number(l.credit||0)-Number(l.debit||0); return; } if(to && l.entry_date>to) return; rows.push(l); });
+  let running=opening;
   /* عمود الفرع: للمورّد العادي يظهر فقط في فاتورة الشراء وإرجاع الشراء — الدفعات موحّدة */
   const brCell = l => (split || l.entry_type==='purchase' || l.entry_type==='return') ? supplierLedgerBranchName(l.location_id) : '';
-  const rendered = rows.map(l=>{running += Number(l.credit||0)-Number(l.debit||0); return `<tr><td>${esc(l.entry_date)}</td><td>${esc(typeLabel(l.entry_type))}</td><td>${esc(l.description||'')}</td><td>${esc(brCell(l))}</td><td>${money(l.debit)}</td><td>${money(l.credit)}</td><td><b>${money(running)}</b></td></tr>`}).reverse().join('');
-  const bal = rows.reduce((a,l)=>a+Number(l.credit||0)-Number(l.debit||0),0);
+  const lines=[];
+  if(from) lines.push(`<tr style="background:#f1f5f9"><td>${esc(from)}</td><td>رصيد ما قبل الفترة</td><td>—</td><td>—</td><td>${opening<0?money(-opening):''}</td><td>${opening>0?money(opening):''}</td><td><b>${money(running)}</b></td></tr>`);
+  rows.forEach(l=>{running += Number(l.credit||0)-Number(l.debit||0); lines.push(`<tr><td>${esc(l.entry_date)}</td><td>${esc(typeLabel(l.entry_type))}</td><td>${esc(l.description||'')}</td><td>${esc(brCell(l))}</td><td>${money(l.debit)}</td><td>${money(l.credit)}</td><td><b>${money(running)}</b></td></tr>`);});
+  const rendered = lines.reverse().join('');
+  const bal = branchRows.reduce((a,l)=>a+Number(l.credit||0)-Number(l.debit||0),0);   /* رصيد الفرع الكلّي (كل السجل) */
   q('ledgerBalance').textContent=money(bal); q('ledgerStatus').innerHTML=badgeStatus(bal);
-  q('ledgerBody').innerHTML = sid ? (rendered || '<tr><td colspan="7">لا توجد حركات لهذا المورد.</td></tr>') : '<tr><td colspan="7">اختر المورد أولاً.</td></tr>';
+  const ssEl=q('ledgerStmtSummary');
+  if(ssEl){
+    if(sid && (from||to)){
+      const sumD=rows.reduce((a,l)=>a+Number(l.debit||0),0), sumC=rows.reduce((a,l)=>a+Number(l.credit||0),0);
+      ssEl.innerHTML=`الفترة: ${esc(from||'البداية')} ← ${esc(to||'الآن')} · رصيد افتتاحي: <b>${money(opening)}</b> · مشتريات/عليه: <b>${money(sumC)}</b> · مدفوعات/مرتجعات: <b>${money(sumD)}</b> · رصيد ختامي للفترة: <b>${money(opening+sumC-sumD)}</b>`;
+    } else ssEl.innerHTML='';
+  }
+  q('ledgerBody').innerHTML = sid ? (rendered || '<tr><td colspan="7">لا توجد حركات لهذا المورد في هذه الفترة.</td></tr>') : '<tr><td colspan="7">اختر المورد أولاً.</td></tr>';
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   كشف الحساب القابل للطباعة PDF — زبون/مورد (ملخّص + تفصيلي بالأصناف)
+   ═══════════════════════════════════════════════════════════════════════ */
+/* جلب صفوف جدول حسب قائمة معرّفات، مُقسَّمة إلى دفعات (تفادي طول رابط مفرط) */
+async function stmtFetchByIds(table, col, ids, select){
+  const uniq=[...new Set((ids||[]).filter(Boolean).map(String))];
+  const out=[];
+  for(let i=0;i<uniq.length;i+=90){
+    const part=uniq.slice(i,i+90);
+    try{ const r=await apiAll(table,`?select=${select}&${col}=in.(${part.join(',')})&order=created_at.asc,id.asc`); if(r) out.push(...r); }
+    catch(e){ console.warn('stmtFetchByIds '+table+' فشل جزء',e); }
+  }
+  return out;
+}
+function stmtLogoUrl(){ try{ return new URL('assets/logo-benamor.jpeg', location.href).href; }catch(_e){ return 'assets/logo-benamor.jpeg'; } }
+/* القالب العام: يفتح نافذة طباعة بترويسة الشركة ومحتوى الكشف */
+function stmtOpenWindow(title, headerMetaHtml, bodyHtml){
+  const w=window.open('','_blank');
+  if(!w){ toast('المتصفح منع نافذة الطباعة — اسمح بالنوافذ المنبثقة','warn'); return; }
+  const contacts=INVOICE_CONTACTS.map(c=>esc(c.name)+(c.branch?' ('+esc(c.branch)+')':'')+' <bdo dir="ltr">'+esc(c.phone)+'</bdo>').join(' · ');
+  w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(title)} — ${esc(APP_CONFIG.businessName)}</title><style>
+  @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap');
+  *{box-sizing:border-box}
+  body{font-family:'Cairo',Tahoma,Arial,sans-serif;margin:0;color:#0f172a;line-height:1.55;background:#f1f5f9}
+  .bar{max-width:1000px;margin:14px auto 0;text-align:left;padding:0 6px}
+  .pbtn{background:#1d4ed8;color:#fff;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
+  .sheet{max-width:1000px;margin:14px auto;background:#fff;padding:28px 32px;border-radius:16px;box-shadow:0 10px 40px rgba(2,6,23,.12)}
+  .top{display:flex;align-items:center;gap:14px;border-bottom:3px solid #1d4ed8;padding-bottom:14px;margin-bottom:12px}
+  .top img.logo{width:62px;height:62px;border-radius:14px;object-fit:cover}
+  .top h1{margin:0;color:#1d4ed8;font-size:21px}.top .tag{color:#64748b;font-size:13px}
+  .idbox{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0 14px}
+  .idbox div{border:1px solid #e2e8f0;border-radius:10px;padding:8px 11px;background:#f8fafc}
+  .idbox span{display:block;font-size:11px;color:#64748b;font-weight:700}
+  .idbox b{font-size:14.5px}
+  table{width:100%;border-collapse:collapse;margin:6px 0}
+  thead{display:table-header-group}
+  tr{break-inside:avoid;page-break-inside:avoid}
+  th,td{border:1px solid #e2e8f0;padding:6px 8px;text-align:right;font-size:12px}
+  th{background:#1d4ed8;color:#fff;font-weight:700}
+  tbody tr:nth-child(even){background:#fcfdfe}
+  td.num,th.num{font-variant-numeric:tabular-nums}
+  tr.opening td{background:#eef2ff;font-weight:700}
+  tr.docrow td{background:#f8fafc;font-weight:700}
+  .items{margin:0}
+  .items td,.items th{font-size:11px;padding:4px 7px;border-color:#eef1f6}
+  .items th{background:#e2e8f0;color:#1e293b}
+  .itemswrap{padding:4px 4px 10px 22px;background:#fff}
+  .itemswrap .cap{font-size:11.5px;color:#475569;font-weight:700;margin:4px 0}
+  .ttls{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0 4px}
+  .ttls div{border:1px solid #e2e8f0;border-radius:10px;padding:9px 12px;background:#f8fafc}
+  .ttls span{display:block;font-size:11px;color:#64748b;font-weight:700}
+  .ttls b{font-size:17px;font-variant-numeric:tabular-nums}
+  .ttls .bal b{font-size:20px;color:#1d4ed8}
+  .foot{color:#94a3b8;font-size:11px;margin-top:12px;border-top:1px solid #e2e8f0;padding-top:8px}
+  @media print{body{background:#fff}.sheet{box-shadow:none;margin:0;max-width:none;padding:0;border-radius:0}.bar{display:none}@page{size:A4;margin:11mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+  </style></head><body>
+  <div class="bar"><button class="pbtn" onclick="window.print()">🖨 طباعة / حفظ PDF</button></div>
+  <div class="sheet">
+    <div class="top"><img class="logo" src="${stmtLogoUrl()}" onerror="this.remove()"><div><h1>${esc(title)}</h1><div class="tag">${esc(APP_CONFIG.businessName)} — ${esc(INVOICE_SUBTITLE)} · تاريخ الطباعة: ${new Date().toISOString().slice(0,10)}</div></div></div>
+    ${headerMetaHtml}
+    ${bodyHtml}
+    <div class="foot">للتواصل: ${contacts}<br>طُبع من منظومة ${esc(APP_CONFIG.businessName)} — كشف حساب رسمي.</div>
+  </div></body></html>`);
+  w.document.close();
+}
+
+async function printCustomerStatement(detailed){
+  const cid=q('customerLedgerCustomer')?.value||'';
+  if(!cid){ toast('اختر الزبون أولاً','warn'); return; }
+  const c=customers.find(x=>x.id===cid)||{};
+  const from=q('customerStmtFrom')?.value||''; const to=q('customerStmtTo')?.value||'';
+  try{
+    showLoading(true);
+    /* ضمان تحميل كامل سجل الزبون (openCustomerLedger يجلبه، لكن نحتاطه هنا) */
+    try{ const rws=await apiAll('pos_customer_ledger',`?select=*&customer_id=eq.${cid}&order=entry_date.asc,created_at.asc,id.asc`); const seen=new Set(customerLedger.map(x=>x.id)); (rws||[]).forEach(r=>{ if(r.id&&!seen.has(r.id)) customerLedger.push(r); }); }catch(_e){}
+    const allRows=customerLedger.filter(l=>l.customer_id===cid).sort((a,b)=> new Date(a.entry_date+'T00:00:00')-new Date(b.entry_date+'T00:00:00') || new Date(a.created_at)-new Date(b.created_at));
+    let opening=0; const rows=[];
+    allRows.forEach(l=>{ if(from && l.entry_date<from){ opening+=Number(l.debit||0)-Number(l.credit||0); return; } if(to && l.entry_date>to) return; rows.push(l); });
+    if(!allRows.length){ toast('لا توجد حركات لهذا الزبون','warn'); showLoading(false); return; }
+    /* تفصيلي: اجلب رؤوس الفواتير وأصنافها */
+    let hdrMap={}, itMap={};
+    if(detailed){
+      const saleIds=rows.filter(l=>l.reference_table==='pos_sales').map(l=>l.reference_id);
+      if(saleIds.length>500){ toast('عدد الفواتير كبير ('+saleIds.length+') — ضيّق نطاق التاريخ للكشف التفصيلي','warn'); showLoading(false); return; }
+      const hdrs=await stmtFetchByIds('pos_sales','id',saleIds,'id,invoice_no,total,paid_amount,sale_date');
+      const its =await stmtFetchByIds('pos_sale_items','sale_id',saleIds,'sale_id,product_code,product_name,qty,unit_price,line_total');
+      hdrs.forEach(h=>hdrMap[h.id]=h);
+      its.forEach(it=>{ (itMap[it.sale_id]=itMap[it.sale_id]||[]).push(it); });
+    }
+    let running=opening;
+    const lines=[];
+    if(from) lines.push(`<tr class="opening"><td>${esc(from)}</td><td>رصيد ما قبل الفترة</td><td>—</td><td class="num">${opening>0?money(opening):''}</td><td class="num">${opening<0?money(-opening):''}</td><td class="num">${money(running)}</td></tr>`);
+    rows.forEach(l=>{
+      running += Number(l.debit||0)-Number(l.credit||0);
+      const cls = detailed && l.reference_table==='pos_sales' ? ' class="docrow"' : '';
+      lines.push(`<tr${cls}><td>${esc(l.entry_date)}</td><td>${esc(typeLabel(l.entry_type))}</td><td>${esc(l.description||'')}</td><td class="num">${money(l.debit)}</td><td class="num">${money(l.credit)}</td><td class="num">${money(running)}</td></tr>`);
+      if(detailed && l.reference_table==='pos_sales'){
+        const its=itMap[l.reference_id]||[]; const h=hdrMap[l.reference_id];
+        if(its.length){
+          const irows=its.map(it=>`<tr><td>${esc(it.product_code||'')}</td><td>${esc(it.product_name||'')}</td><td class="num">${money(it.qty)}</td><td class="num">${money(it.unit_price)}</td><td class="num">${money(it.line_total)}</td></tr>`).join('');
+          const tot=h?`إجمالي الفاتورة: <b>${money(h.total)}</b> · المدفوع: <b>${money(h.paid_amount)}</b> · المتبقّي: <b>${money(Number(h.total||0)-Number(h.paid_amount||0))}</b>`:'';
+          lines.push(`<tr><td colspan="6" class="itemswrap"><div class="cap">أصناف الفاتورة${tot?' — '+tot:''}</div><table class="items"><thead><tr><th>الكود</th><th>الصنف</th><th class="num">الكمية</th><th class="num">السعر</th><th class="num">الإجمالي</th></tr></thead><tbody>${irows}</tbody></table></td></tr>`);
+        }
+      }
+    });
+    const sumD=rows.reduce((a,l)=>a+Number(l.debit||0),0), sumC=rows.reduce((a,l)=>a+Number(l.credit||0),0);
+    const totalBal=allRows.reduce((a,l)=>a+Number(l.debit||0)-Number(l.credit||0),0);
+    const periodTxt = (from||to)?`${esc(from||'البداية')} ← ${esc(to||'الآن')}`:'كل السجل';
+    const header=`<div class="idbox">
+        <div><span>الزبون</span><b>${esc(c.name||'—')}</b></div>
+        ${c.phone?`<div><span>الهاتف</span><b><bdo dir="ltr">${esc(c.phone)}</bdo></b></div>`:''}
+        <div><span>الفترة</span><b>${periodTxt}</b></div>
+        <div><span>عدد الحركات</span><b>${rows.length}</b></div>
+      </div>`;
+    const ttls=`<div class="ttls">
+        <div><span>رصيد افتتاحي</span><b>${money(opening)}</b></div>
+        <div><span>مجموع على الزبون (مدين)</span><b>${money(sumD)}</b></div>
+        <div><span>مجموع الدفعات / له (دائن)</span><b>${money(sumC)}</b></div>
+        <div class="bal"><span>الرصيد ${from||to?'في نهاية الفترة':'الحالي'}</span><b>${money(from||to?opening+sumD-sumC:totalBal)}</b></div>
+      </div>`;
+    const table=`<table><thead><tr><th>التاريخ</th><th>النوع</th><th>البيان</th><th class="num">على الزبون</th><th class="num">دفعة / له</th><th class="num">الرصيد</th></tr></thead><tbody>${lines.join('')}</tbody></table>`;
+    stmtOpenWindow('كشف حساب الزبون'+(detailed?' (تفصيلي)':''), header, table+ttls);
+  }catch(e){ console.error(e); toast('تعذّر تحضير الكشف: '+friendlyError(e),'error'); }
+  finally{ showLoading(false); }
+}
+
+async function printSupplierStatement(detailed){
+  const sid=q('ledgerSupplier')?.value||'';
+  if(!sid){ toast('اختر المورد أولاً','warn'); return; }
+  const s=suppliers.find(x=>x.id===sid)||{};
+  const from=q('ledgerStmtFrom')?.value||''; const to=q('ledgerStmtTo')?.value||'';
+  const bf=q('ledgerBranchFilter')?.value||''; const split=supplierIsSplit(sid); const bfEff=split?bf:'';
+  try{
+    showLoading(true);
+    try{ const rws=await apiAll('pos_supplier_ledger',`?select=*&supplier_id=eq.${sid}&order=entry_date.asc,created_at.asc,id.asc`); const seen=new Set(ledger.map(x=>x.id)); (rws||[]).forEach(r=>{ if(r.id&&!seen.has(r.id)) ledger.push(r); }); }catch(_e){}
+    const branchRows=ledger.filter(l=>l.supplier_id===sid)
+      .filter(l=>{ if(!bfEff) return true; const k=String(l.location_id||''); return bfEff==='__none__'?k==='':k===bfEff; })
+      .sort((a,b)=> new Date(a.entry_date+'T00:00:00')-new Date(b.entry_date+'T00:00:00') || new Date(a.created_at)-new Date(b.created_at));
+    let opening=0; const rows=[];
+    branchRows.forEach(l=>{ if(from && l.entry_date<from){ opening+=Number(l.credit||0)-Number(l.debit||0); return; } if(to && l.entry_date>to) return; rows.push(l); });
+    if(!branchRows.length){ toast('لا توجد حركات لهذا المورد','warn'); showLoading(false); return; }
+    let hdrMap={}, itMap={};
+    if(detailed){
+      const purIds=rows.filter(l=>l.reference_table==='pos_purchases').map(l=>l.reference_id);
+      if(purIds.length>500){ toast('عدد الفواتير كبير ('+purIds.length+') — ضيّق نطاق التاريخ للكشف التفصيلي','warn'); showLoading(false); return; }
+      const hdrs=await stmtFetchByIds('pos_purchases','id',purIds,'id,invoice_no,purchase_no,total,paid_amount,purchase_date');
+      const its =await stmtFetchByIds('pos_purchase_items','purchase_id',purIds,'purchase_id,product_code,product_name,qty,unit_cost,line_total');
+      hdrs.forEach(h=>hdrMap[h.id]=h);
+      its.forEach(it=>{ (itMap[it.purchase_id]=itMap[it.purchase_id]||[]).push(it); });
+    }
+    const brName=l=>(split||l.entry_type==='purchase'||l.entry_type==='return')?supplierLedgerBranchName(l.location_id):'';
+    let running=opening; const lines=[];
+    if(from) lines.push(`<tr class="opening"><td>${esc(from)}</td><td>رصيد ما قبل الفترة</td><td>—</td><td>—</td><td class="num">${opening<0?money(-opening):''}</td><td class="num">${opening>0?money(opening):''}</td><td class="num">${money(running)}</td></tr>`);
+    rows.forEach(l=>{
+      running += Number(l.credit||0)-Number(l.debit||0);
+      const cls = detailed && l.reference_table==='pos_purchases' ? ' class="docrow"' : '';
+      lines.push(`<tr${cls}><td>${esc(l.entry_date)}</td><td>${esc(typeLabel(l.entry_type))}</td><td>${esc(l.description||'')}</td><td>${esc(brName(l))}</td><td class="num">${money(l.debit)}</td><td class="num">${money(l.credit)}</td><td class="num">${money(running)}</td></tr>`);
+      if(detailed && l.reference_table==='pos_purchases'){
+        const its=itMap[l.reference_id]||[]; const h=hdrMap[l.reference_id];
+        if(its.length){
+          const irows=its.map(it=>`<tr><td>${esc(it.product_code||'')}</td><td>${esc(it.product_name||'')}</td><td class="num">${money(it.qty)}</td><td class="num">${money(it.unit_cost)}</td><td class="num">${money(it.line_total)}</td></tr>`).join('');
+          const tot=h?`إجمالي الفاتورة: <b>${money(h.total)}</b> · المدفوع: <b>${money(h.paid_amount)}</b> · المتبقّي: <b>${money(Number(h.total||0)-Number(h.paid_amount||0))}</b>`:'';
+          lines.push(`<tr><td colspan="7" class="itemswrap"><div class="cap">أصناف الفاتورة${tot?' — '+tot:''}</div><table class="items"><thead><tr><th>الكود</th><th>الصنف</th><th class="num">الكمية</th><th class="num">التكلفة</th><th class="num">الإجمالي</th></tr></thead><tbody>${irows}</tbody></table></td></tr>`);
+        }
+      }
+    });
+    const sumD=rows.reduce((a,l)=>a+Number(l.debit||0),0), sumC=rows.reduce((a,l)=>a+Number(l.credit||0),0);
+    const totalBal=branchRows.reduce((a,l)=>a+Number(l.credit||0)-Number(l.debit||0),0);
+    const periodTxt=(from||to)?`${esc(from||'البداية')} ← ${esc(to||'الآن')}`:'كل السجل';
+    const header=`<div class="idbox">
+        <div><span>المورد</span><b>${esc(s.name||'—')}</b></div>
+        ${s.phone?`<div><span>الهاتف</span><b><bdo dir="ltr">${esc(s.phone)}</bdo></b></div>`:''}
+        ${split?`<div><span>الفرع</span><b>${esc(bfEff?(bfEff==='__none__'?'غير مخصّص':supplierLedgerBranchName(bfEff)):'كل الفروع')}</b></div>`:''}
+        <div><span>الفترة</span><b>${periodTxt}</b></div>
+        <div><span>عدد الحركات</span><b>${rows.length}</b></div>
+      </div>`;
+    const ttls=`<div class="ttls">
+        <div><span>رصيد افتتاحي</span><b>${money(opening)}</b></div>
+        <div><span>مشتريات / عليه (دائن)</span><b>${money(sumC)}</b></div>
+        <div><span>مدفوعات ومرتجعات (مدين)</span><b>${money(sumD)}</b></div>
+        <div class="bal"><span>الرصيد ${from||to?'في نهاية الفترة':'الحالي'}</span><b>${money(from||to?opening+sumC-sumD:totalBal)}</b></div>
+      </div>`;
+    const table=`<table><thead><tr><th>التاريخ</th><th>النوع</th><th>البيان</th><th>الفرع</th><th class="num">مدين</th><th class="num">دائن</th><th class="num">الرصيد</th></tr></thead><tbody>${lines.join('')}</tbody></table>`;
+    stmtOpenWindow('كشف حساب المورد'+(detailed?' (تفصيلي)':''), header, table+ttls);
+  }catch(e){ console.error(e); toast('تعذّر تحضير الكشف: '+friendlyError(e),'error'); }
+  finally{ showLoading(false); }
+}
+
 /* ═══ قائمة دفعات الزبائن (طلب المالك): عرض آخر 300 + تعديل/حذف للمدير عبر RPC ذرّية ═══ */
 function paymentSale(p){return sales.find(x=>x.id===p.sale_id);}
 function renderCustomerPaymentsList(){

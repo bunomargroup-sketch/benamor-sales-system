@@ -23,7 +23,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="app.css?v=20261220-1858">
+<link rel="stylesheet" href="app.css?v=20261222-1607">
 </head>
 <body class="auth-locked">
   <header>
@@ -350,7 +350,14 @@
       <section id="ledger" class="section">
         <div class="panel">
           <div class="tools"><h2>كشف حساب المورد</h2><select id="ledgerSupplier" style="max-width:340px" onchange="openLedger(this.value)"></select><select id="ledgerBranchFilter" style="max-width:220px" onchange="renderLedger()" title="عرض حركات فرع واحد"><option value="">كل الفروع</option></select></div>
-          <div class="card" style="box-shadow:none;margin-bottom:12px"><h3>الرصيد الحالي</h3><div class="num" id="ledgerBalance">0</div><div id="ledgerStatus" class="muted"></div></div>
+          <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
+            <div><label class="mini">من تاريخ</label><input id="ledgerStmtFrom" type="date" class="ltr" onchange="renderLedger()" title="بداية الفترة (فارغ = كل السجل)"></div>
+            <div><label class="mini">إلى تاريخ</label><input id="ledgerStmtTo" type="date" class="ltr" onchange="renderLedger()" title="نهاية الفترة"></div>
+            <button class="btn secondary" type="button" onclick="q('ledgerStmtFrom').value='';q('ledgerStmtTo').value='';renderLedger()" title="إلغاء الفلترة">↺ كل السجل</button>
+            <button class="btn secondary" type="button" onclick="printSupplierStatement(false)">🖨 طباعة ملخّص PDF</button>
+            <button class="btn" type="button" onclick="printSupplierStatement(true)">📄 كشف تفصيلي (بالأصناف) PDF</button>
+          </div>
+          <div class="card" style="box-shadow:none;margin-bottom:12px"><h3>الرصيد الحالي</h3><div class="num" id="ledgerBalance">0</div><div id="ledgerStatus" class="muted"></div><div id="ledgerStmtSummary" class="mini" style="margin-top:8px"></div></div>
           <div id="ledgerBranchSummary" class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
           <div class="table-scroll"><table><thead><tr><th>التاريخ</th><th>النوع</th><th>البيان</th><th>الفرع</th><th>مدين</th><th>دائن</th><th>الرصيد بعد الحركة</th></tr></thead><tbody id="ledgerBody"></tbody></table></div>
         </div>
@@ -649,7 +656,14 @@
 
         <div class="panel">
           <div class="tools"><h2>كشف حساب الزبون</h2><div class="row" style="gap:6px"><button class="btn secondary hidden" type="button" id="dupPaymentsBtn" onclick="openDupPaymentsModal()">🔍 دفعات مشتبه بتكرارها</button><select id="customerLedgerCustomer" style="max-width:340px" onchange="openCustomerLedger(this.value)"></select></div></div>
-          <div class="card" style="box-shadow:none;margin-bottom:12px"><h3>الرصيد الحالي</h3><div class="num" id="customerLedgerBalance">0</div><div id="customerLedgerStatus" class="muted"></div></div>
+          <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
+            <div><label class="mini">من تاريخ</label><input id="customerStmtFrom" type="date" class="ltr" onchange="renderCustomerLedger()" title="بداية الفترة (فارغ = كل السجل)"></div>
+            <div><label class="mini">إلى تاريخ</label><input id="customerStmtTo" type="date" class="ltr" onchange="renderCustomerLedger()" title="نهاية الفترة"></div>
+            <button class="btn secondary" type="button" onclick="q('customerStmtFrom').value='';q('customerStmtTo').value='';renderCustomerLedger()" title="إلغاء الفلترة">↺ كل السجل</button>
+            <button class="btn secondary" type="button" onclick="printCustomerStatement(false)">🖨 طباعة ملخّص PDF</button>
+            <button class="btn" type="button" onclick="printCustomerStatement(true)">📄 كشف تفصيلي (بالأصناف) PDF</button>
+          </div>
+          <div class="card" style="box-shadow:none;margin-bottom:12px"><h3>الرصيد الحالي</h3><div class="num" id="customerLedgerBalance">0</div><div id="customerLedgerStatus" class="muted"></div><div id="customerStmtSummary" class="mini" style="margin-top:8px"></div></div>
           <div class="table-scroll"><table><thead><tr><th>التاريخ</th><th>النوع</th><th>البيان</th><th>على الزبون</th><th>دفعة / له</th><th>الرصيد بعد الحركة</th></tr></thead><tbody id="customerLedgerBody"></tbody></table></div>
         </div>
       </section>
@@ -2196,6 +2210,6 @@ window.BarcodeCam = {
 
 </script>
 <!-- BCAM:END -->
-<script src="app.js?v=20261220-1858"></script>
+<script src="app.js?v=20261222-1607"></script>
 </body>
 </html>
