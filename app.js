@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261222-1607';
+const APP_BUILD='b20261222-1744';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -13504,11 +13504,13 @@ async function openPurchaseForEdit(id){
     hydratingPurchaseItems=true;
     try{ rows.forEach(it=>addPurchaseRow({product_code:it.product_code, product_name:it.product_name, qty:it.qty, unit_cost:Math.max(0,Number(it.unit_cost||0)-pPerUnit)})); }
     finally{ hydratingPurchaseItems=false; }
-    /* المربّع يعرض القيمة القديمة معطّلاً — الإضافات تُدخَل عند الإنشاء فقط */
-    if(q('purchaseExtraCost')){ q('purchaseExtraCost').value=Number(pExtra||0); q('purchaseExtraCost').disabled=true; }
-    if(q('purchaseExtraNote')){ q('purchaseExtraNote').value=p.extra_cost_note||''; q('purchaseExtraNote').disabled=true; }
+    /* (التكاليف الإضافية عند التعديل) المربّع قابل للتحرير الآن: نعرض قيمته
+       القديمة، والبنود بسعر المورد الأساسي (نُزعت حصّة الإضافات). إعادة الحفظ
+       تعيد التوزيع خادمياً على البنود الحالية — زيادةً أو تعديلاً، أو صفراً إن
+       مسحها المستخدم. updatePurchaseTotal يعرض شرح التوزيع الحيّ. */
+    if(q('purchaseExtraCost')){ q('purchaseExtraCost').value=Number(pExtra||0); q('purchaseExtraCost').disabled=false; }
+    if(q('purchaseExtraNote')){ q('purchaseExtraNote').value=p.extra_cost_note||''; q('purchaseExtraNote').disabled=false; }
     updatePurchaseTotal();
-    if(pExtra>0 && q('purchaseExtraHint')){ q('purchaseExtraHint').style.display=''; q('purchaseExtraHint').innerHTML='⚠️ هذه الفاتورة فيها تكاليف إضافية موزّعة ('+money(pExtra)+' '+APP_CONFIG.currency+'). عند حفظ التعديل تُحسب تكلفة الأصناف بسعر المورد فقط (دون إعادة توزيع الإضافات). إن احتجت الإضافات أعِد إدخالها في فاتورة جديدة.'; }
     await loadPurchaseEmbeddedPayment(id);
     q('purchaseSubmitBtn').textContent='حفظ التعديل وتحديث المخزون';
     q('purchaseCancelEditBtn').classList.remove('hidden');
@@ -13568,9 +13570,12 @@ q('purchaseForm').addEventListener('submit', async e=>{
        يُرسل، وبعد الحفظ تفتح نافذة «دفعة للمورد» جاهزة (الجديد فقط) */
     validateAccountingForPurchase(total);
     const body={supplier_id:q('purchaseSupplier').value,location_id:q('purchaseLocation').value,invoice_no:q('purchaseInvoiceNo').value.trim(),purchase_date:q('purchaseDate').value,subtotal,discount,total,paid_amount:0,status:'posted',notes:q('purchaseNotes').value.trim()};
-    /* (التكاليف الإضافية) للفواتير الجديدة فقط — تُوزَّع خادمياً على البنود */
+    /* (التكاليف الإضافية) تُرسَل في الإنشاء والتعديل معاً — تُوزَّع خادمياً
+       على البنود. عند التعديل يُرسَل 0 صراحةً ليُلغي أي إضافات سابقة إن مسحها
+       المستخدم (الخادم يعيد البنود لسعر المورد الأساسي). */
     const extraCost=q('purchaseExtraCost')?moneyVal(q('purchaseExtraCost').value):0;
-    if(!editingPurchaseId && extraCost>0){ body.extra_cost=extraCost; body.extra_cost_note=(q('purchaseExtraNote')?.value||'').trim()||null; }
+    body.extra_cost=extraCost;
+    body.extra_cost_note=(q('purchaseExtraNote')?.value||'').trim()||null;
     let purchaseId=editingPurchaseId;
     if(!editingPurchaseId){
       const idem=getDraftKey('purchase');
