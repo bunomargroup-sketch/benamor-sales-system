@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261223-1900';
+const APP_BUILD='b20261223-1915';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -8403,8 +8403,8 @@ body{font-family:'Cairo',Tahoma,Arial,sans-serif;margin:0;color:#0f172a;line-hei
 .brandbox{text-align:left}
 .brandbox h1{margin:0;color:#0f2a5f;font-size:23px;font-weight:800;line-height:1.15}
 .brandbox .sub{color:#64748b;font-size:12.5px;font-weight:600;margin:2px 0 8px}
-.hd-contacts{display:grid;grid-template-columns:1fr 1fr;gap:3px 18px;font-size:12px;color:#334155;line-height:1.5;text-align:left}
-.hd-contacts .ttl{grid-column:1/-1;color:#0f2a5f;font-weight:800;font-size:12.5px;margin-bottom:2px}
+.hd-contacts{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;font-size:10px;color:#334155;line-height:1.5;text-align:left}
+.hd-contacts .ttl{color:#0f2a5f;font-weight:800}
 .hd-contacts .c{white-space:nowrap}
 .hd-contacts .nm{font-weight:700;color:#0f172a}
 .hd-contacts .br{color:#94a3b8;font-weight:600}
@@ -8491,7 +8491,7 @@ ${mode==='view'?'':'<div class="bar"><button class="pbtn" onclick="window.print(
     <div class="brandbox">
       <h1>${esc(APP_CONFIG.businessName)}</h1>
       <div class="sub">${esc(INVOICE_SUBTITLE)}</div>
-      <div class="hd-contacts"><span class="ttl">للتواصل</span>${INVOICE_CONTACTS.map(c=>'<span class="c"><span class="nm">'+esc(c.name)+'</span>'+(c.branch?' <span class="br">('+esc(c.branch)+')</span>':'')+' <bdo dir="ltr">'+esc(c.phone)+'</bdo></span>').join('')}</div>
+      <div class="hd-contacts">${INVOICE_CONTACTS.map((c,i)=>'<span class="c">'+(i===0?'<span class="ttl">للتواصل: </span>':'')+'<span class="nm">'+esc(c.name)+'</span>'+(c.branch?' <span class="br">('+esc(c.branch)+')</span>':'')+' <bdo dir="ltr">'+esc(c.phone)+'</bdo></span>').join('')}</div>
     </div>
   </div>
   <div class="brandline"></div>
