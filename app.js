@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261223-1850';
+const APP_BUILD='b20261223-1900';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -8397,15 +8397,15 @@ body{font-family:'Cairo',Tahoma,Arial,sans-serif;margin:0;color:#0f172a;line-hei
 .sheet{max-width:800px;margin:14px auto 40px;background:#fff;padding:34px 38px;border-radius:10px;box-shadow:0 8px 30px rgba(2,6,23,.10)}
 /* (20261223) ترويسة ثلاثية: «فاتورة بيع» يمين · الشعار مستقل في الوسط ·
    «مجموعة بن عمر» وأرقام التواصل يسار — فلا تنزل الأرقام لذيل ورقة ثانية تُرمى. */
-.hd{display:grid;grid-template-columns:1fr auto 1fr;align-items:start;gap:14px;padding-bottom:12px}
-.logobox{display:flex;justify-content:center;align-items:flex-start;padding-top:2px}
-.logobox .logo{height:86px;width:auto;border-radius:10px;display:block}
-.brandbox{text-align:right}
+.hd{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:30px;padding-bottom:12px}
+.logobox{display:flex;justify-content:center;align-items:center}
+.logobox .logo{height:125px;width:auto;border-radius:10px;display:block}
+.brandbox{text-align:left}
 .brandbox h1{margin:0;color:#0f2a5f;font-size:23px;font-weight:800;line-height:1.15}
 .brandbox .sub{color:#64748b;font-size:12.5px;font-weight:600;margin:2px 0 8px}
-.hd-contacts{font-size:12px;color:#334155;line-height:1.75}
-.hd-contacts .ttl{color:#0f2a5f;font-weight:800;font-size:12.5px;display:block;margin-bottom:2px}
-.hd-contacts .c{display:block;white-space:nowrap}
+.hd-contacts{display:grid;grid-template-columns:1fr 1fr;gap:3px 18px;font-size:12px;color:#334155;line-height:1.5;text-align:left}
+.hd-contacts .ttl{grid-column:1/-1;color:#0f2a5f;font-weight:800;font-size:12.5px;margin-bottom:2px}
+.hd-contacts .c{white-space:nowrap}
 .hd-contacts .nm{font-weight:700;color:#0f172a}
 .hd-contacts .br{color:#94a3b8;font-weight:600}
 .hd-contacts bdo{font-variant-numeric:tabular-nums;font-weight:800;color:#0f2a5f;direction:ltr}
