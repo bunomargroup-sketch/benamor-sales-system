@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261223-1813';
+const APP_BUILD='b20261223-1850';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -8396,28 +8396,23 @@ body{font-family:'Cairo',Tahoma,Arial,sans-serif;margin:0;color:#0f172a;line-hei
 .pbtn.ghost{background:#fff;color:#1d4ed8;border:1px solid #c7d2fe}
 .sheet{max-width:800px;margin:14px auto 40px;background:#fff;padding:34px 38px;border-radius:10px;box-shadow:0 8px 30px rgba(2,6,23,.10)}
 /* (20261223) ترويسة ثلاثية: «فاتورة بيع» يمين · الشعار مستقل في الوسط ·
-   «مجموعة بن عمر» والأرقام يسار — فلا تنزل الأرقام لورقة ثانية تُرمى. */
+   «مجموعة بن عمر» وأرقام التواصل يسار — فلا تنزل الأرقام لذيل ورقة ثانية تُرمى. */
 .hd{display:grid;grid-template-columns:1fr auto 1fr;align-items:start;gap:14px;padding-bottom:12px}
 .logobox{display:flex;justify-content:center;align-items:flex-start;padding-top:2px}
-.logobox .logo{height:94px;width:auto;border-radius:10px;display:block}
+.logobox .logo{height:86px;width:auto;border-radius:10px;display:block}
+.brandbox{text-align:right}
+.brandbox h1{margin:0;color:#0f2a5f;font-size:23px;font-weight:800;line-height:1.15}
+.brandbox .sub{color:#64748b;font-size:12.5px;font-weight:600;margin:2px 0 8px}
+.hd-contacts{font-size:12px;color:#334155;line-height:1.75}
+.hd-contacts .ttl{color:#0f2a5f;font-weight:800;font-size:12.5px;display:block;margin-bottom:2px}
+.hd-contacts .c{display:block;white-space:nowrap}
+.hd-contacts .nm{font-weight:700;color:#0f172a}
+.hd-contacts .br{color:#94a3b8;font-weight:600}
+.hd-contacts bdo{font-variant-numeric:tabular-nums;font-weight:800;color:#0f2a5f;direction:ltr}
 .doc{text-align:right}
 .doc .title{font-size:27px;font-weight:800;color:#0f172a;line-height:1.15}
 .doc .invno{direction:ltr;text-align:right;font-size:16.5px;font-weight:700;color:#1d4ed8;margin-top:4px;font-variant-numeric:tabular-nums}
 .doc .date{direction:ltr;text-align:right;color:#475569;font-size:13.5px;margin-top:2px;font-variant-numeric:tabular-nums}
-.brandbox{text-align:right}
-.brandbox h1{margin:0;color:#0f2a5f;font-size:22px;font-weight:800;line-height:1.15}
-.brandbox .sub{color:#64748b;font-size:12px;font-weight:600;margin:2px 0 8px}
-.paybox{border:1px solid #e3e9f2;border-radius:10px;overflow:hidden}
-.prow{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:5px 10px;font-size:13px;color:#334155}
-.prow+.prow{border-top:1px solid #eef1f6}
-.prow span{color:#64748b;font-weight:600}
-.prow b{font-variant-numeric:tabular-nums;color:#0f172a;font-weight:700}
-.prow.grand{background:#0f2a5f}
-.prow.grand span,.prow.grand b{color:#fff;font-size:15px;font-weight:800}
-.prow.bal b{color:#b91c1c}
-.prow.bal.zero{background:#f0fdf4;justify-content:center}
-.prow.bal.zero span,.prow.bal.zero b{color:#15803d}
-.inv-notes{font-size:13px;color:#475569;margin:0 0 12px;background:#f8fafc;border:1px solid #eef1f6;border-radius:8px;padding:8px 12px}
 .badge{display:inline-block;border-radius:6px;padding:4px 11px;font-size:12.5px;font-weight:700;margin-top:8px}
 .badge.due{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
 .badge.paid{background:#f0fdf4;color:#15803d;border:1px solid #bbf7d0}
@@ -8496,30 +8491,40 @@ ${mode==='view'?'':'<div class="bar"><button class="pbtn" onclick="window.print(
     <div class="brandbox">
       <h1>${esc(APP_CONFIG.businessName)}</h1>
       <div class="sub">${esc(INVOICE_SUBTITLE)}</div>
-      <div class="paybox">
-        <div class="prow"><span>طريقة الدفع</span><b>${esc(salePaymentMethodLabel(sl))}</b></div>
-        <div class="prow"><span>المجموع</span><b>${money(subtotal)} ${esc(APP_CONFIG.currency)}</b></div>
-        <div class="prow"><span>الخصم</span><b>${money(sl.discount)} ${esc(APP_CONFIG.currency)}</b></div>
-        <div class="prow"><span>المدفوع</span><b>${money(paid)} ${esc(APP_CONFIG.currency)}</b></div>
-        <div class="prow grand"><span>الإجمالي</span><b>${money(sl.total)} ${esc(APP_CONFIG.currency)}</b></div>
-        <div class="prow bal ${balance>0?'':'zero'}">${balance>0?('<span>المتبقي</span><b>'+money(balance)+' '+esc(APP_CONFIG.currency)+'</b>'):'<span>مدفوعة بالكامل ✓</span>'}</div>
-        <div class="prow"><span>القطع / الأصناف</span><b>${money(itemCount)} / ${items.length}</b></div>
-      </div>
+      <div class="hd-contacts"><span class="ttl">للتواصل</span>${INVOICE_CONTACTS.map(c=>'<span class="c"><span class="nm">'+esc(c.name)+'</span>'+(c.branch?' <span class="br">('+esc(c.branch)+')</span>':'')+' <bdo dir="ltr">'+esc(c.phone)+'</bdo></span>').join('')}</div>
     </div>
   </div>
   <div class="brandline"></div>
-  <div class="meta" style="grid-template-columns:repeat(3,1fr)">
+  <div class="meta">
     <div class="f"><div class="lbl">الزبون</div><div class="val">${esc(cust?.name||'زبون نقدي')}</div></div>
     <div class="f"><div class="lbl">الهاتف</div><div class="val" dir="ltr" style="text-align:right">${esc(cust?.phone||'—')}</div></div>
     <div class="f"><div class="lbl">الفرع</div><div class="val">${esc(loc?.name||'-')}</div></div>
+    <div class="f"><div class="lbl">طريقة الدفع</div><div class="val">${esc(salePaymentMethodLabel(sl))}</div></div>
   </div>
   <table class="items"><thead><tr><th class="n">#</th><th style="text-align:center">الكود</th><th>الصنف</th>${mode==='view'?'<th>العلامة التجارية</th><th>الموديل</th>':''}<th class="n">الكمية</th><th class="n">السعر</th><th class="n">الخصم</th><th class="n">الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>
-  ${(sl.notes||!payRows.length)?('<div class="inv-notes">'+(sl.notes?('<b>ملاحظات:</b> '+esc(sl.notes)):'')+(sl.notes&&!payRows.length?' — ':'')+(!payRows.length?'<span style="color:#94a3b8">لم يتم تسجيل دفعة على هذه الفاتورة.</span>':'')+'</div>'):''}
+  <div class="summary">
+    <div class="pay">
+      <div class="sec-t">تفاصيل الدفع</div>
+      <div class="row">طريقة الدفع: <b>${esc(salePaymentMethodLabel(sl))}</b></div>
+      <div class="row">المدفوع: <b>${money(paid)} ${esc(APP_CONFIG.currency)}</b></div>
+      <div class="row">إجمالي القطع: <b>${money(itemCount)}</b></div>
+      <div class="row">عدد الأصناف: <b>${items.length}</b></div>
+      ${payRows.length?'':'<div class="row"><span class="none">لم يتم تسجيل دفعة على هذه الفاتورة.</span></div>'}
+      ${sl.notes?'<div class="note"><b>ملاحظات:</b> '+esc(sl.notes)+'</div>':''}
+    </div>
+    <div class="totals">
+      <div class="r"><span>المجموع</span><b>${money(subtotal)} ${esc(APP_CONFIG.currency)}</b></div>
+      <div class="r"><span>الخصم</span><b>${money(sl.discount)} ${esc(APP_CONFIG.currency)}</b></div>
+      <div class="r"><span>المدفوع</span><b>${money(paid)} ${esc(APP_CONFIG.currency)}</b></div>
+      <div class="divider"></div>
+      <div class="grand"><span>الإجمالي</span><b>${money(sl.total)} ${esc(APP_CONFIG.currency)}</b></div>
+      <div class="due ${balance>0?'':'zero'}">${balance>0?('<span>المتبقي</span><b>'+money(balance)+' '+esc(APP_CONFIG.currency)+'</b>'):'<span>مدفوعة بالكامل ✓</span>'}</div>
+    </div>
+  </div>
   <div class="signs">
     <div class="sg"><div class="who">توقيع البائع</div><div class="line">الاسم والتوقيع</div></div>
   </div>
   <div class="ft">
-    <div class="contacts"><span class="cl">للتواصل:</span> ${INVOICE_CONTACTS.map(c=>esc(c.name)+(c.branch?' ('+esc(c.branch)+')':'')+' <bdo dir="ltr">'+esc(c.phone)+'</bdo>').join(' · ')}</div>
     <div class="thx">شكرًا لتعاملكم معنا — ${esc(APP_CONFIG.businessName)}</div>
     <div class="site">benamorgroup.store</div>
     <div class="policy">${INVOICE_POLICY}</div>
