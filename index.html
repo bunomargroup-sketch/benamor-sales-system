@@ -23,7 +23,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="app.css?v=20261222-2119">
+<link rel="stylesheet" href="app.css?v=20261223-1813">
 </head>
 <body class="auth-locked">
   <header>
@@ -1152,6 +1152,9 @@
               <select id="reportLocation" onchange="renderReports()" style="min-width:210px"></select>
               <button class="btn secondary" onclick="loadAll()">تحديث</button>
               <button class="btn secondary" onclick="printReports()">طباعة التقرير</button>
+              <span style="width:1px;height:26px;background:var(--border,#e2e8f0);margin:0 4px"></span>
+              <select id="yearEndSelect" title="اختر السنة المالية لإغلاقها" style="min-width:90px"></select>
+              <button class="btn" onclick="printYearEndReport()" title="تقرير إغلاق السنة: مبيعات ومشتريات وأرباح السنة + لقطة الذمم والخزائن وقيمة المخزون — قابل للطباعة PDF">🗓 تقرير إغلاق السنة</button>
             </div>
           </div>
           <div class="grid cards">
@@ -2211,6 +2214,6 @@ window.BarcodeCam = {
 
 </script>
 <!-- BCAM:END -->
-<script src="app.js?v=20261222-2119"></script>
+<script src="app.js?v=20261223-1813"></script>
 </body>
 </html>

@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261222-2119';
+const APP_BUILD='b20261223-1813';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -4120,7 +4120,7 @@ function movementDocInfo(m){
     /* (0149) حركة جرد مرتبطة بمستندها: الرقم من المستند إن كان محمّلاً،
        وإلا من ملاحظة الحركة نفسها (تحمل CNT-… منذ 0149). */
     doc=(stockCounts||[]).find(x=>String(x.id)===String(id));
-    no=doc?.count_no||(String(m.notes||'').match(/CNT-[A-Z]+-\d+/)?.[0])||id?.slice(0,8)||'';
+    no=doc?.count_no||(String(m.notes||'').match(/CNT-[A-Za-z]+-(?:\d+-)?\d+/)?.[0])||id?.slice(0,8)||'';
     if(doc?.user_identifier) seller=doc.user_identifier;
     branch=locations.find(l=>l.id===doc?.location_id)?.name||'';
   }
@@ -8395,15 +8395,29 @@ body{font-family:'Cairo',Tahoma,Arial,sans-serif;margin:0;color:#0f172a;line-hei
 .pbtn{background:#1d4ed8;color:#fff;border:0;border-radius:8px;padding:9px 18px;font:inherit;font-weight:700;cursor:pointer}
 .pbtn.ghost{background:#fff;color:#1d4ed8;border:1px solid #c7d2fe}
 .sheet{max-width:800px;margin:14px auto 40px;background:#fff;padding:34px 38px;border-radius:10px;box-shadow:0 8px 30px rgba(2,6,23,.10)}
-.hd{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:12px}
-.brand{display:flex;align-items:center;gap:13px}
-.brand .logo{height:78px;width:auto;border-radius:8px;display:block;flex-shrink:0}
-.brand h1{margin:0;color:#0f2a5f;font-size:27px;font-weight:800}
-.brand .sub{color:#64748b;font-size:13px;font-weight:600;margin-top:2px}
-.doc{text-align:left}
-.doc .title{font-size:29px;font-weight:800;color:#0f172a;line-height:1.15}
-.doc .invno{direction:ltr;font-size:16.5px;font-weight:700;color:#1d4ed8;margin-top:4px;font-variant-numeric:tabular-nums}
-.doc .date{direction:ltr;color:#475569;font-size:13.5px;margin-top:2px;font-variant-numeric:tabular-nums}
+/* (20261223) ترويسة ثلاثية: «فاتورة بيع» يمين · الشعار مستقل في الوسط ·
+   «مجموعة بن عمر» والأرقام يسار — فلا تنزل الأرقام لورقة ثانية تُرمى. */
+.hd{display:grid;grid-template-columns:1fr auto 1fr;align-items:start;gap:14px;padding-bottom:12px}
+.logobox{display:flex;justify-content:center;align-items:flex-start;padding-top:2px}
+.logobox .logo{height:94px;width:auto;border-radius:10px;display:block}
+.doc{text-align:right}
+.doc .title{font-size:27px;font-weight:800;color:#0f172a;line-height:1.15}
+.doc .invno{direction:ltr;text-align:right;font-size:16.5px;font-weight:700;color:#1d4ed8;margin-top:4px;font-variant-numeric:tabular-nums}
+.doc .date{direction:ltr;text-align:right;color:#475569;font-size:13.5px;margin-top:2px;font-variant-numeric:tabular-nums}
+.brandbox{text-align:right}
+.brandbox h1{margin:0;color:#0f2a5f;font-size:22px;font-weight:800;line-height:1.15}
+.brandbox .sub{color:#64748b;font-size:12px;font-weight:600;margin:2px 0 8px}
+.paybox{border:1px solid #e3e9f2;border-radius:10px;overflow:hidden}
+.prow{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:5px 10px;font-size:13px;color:#334155}
+.prow+.prow{border-top:1px solid #eef1f6}
+.prow span{color:#64748b;font-weight:600}
+.prow b{font-variant-numeric:tabular-nums;color:#0f172a;font-weight:700}
+.prow.grand{background:#0f2a5f}
+.prow.grand span,.prow.grand b{color:#fff;font-size:15px;font-weight:800}
+.prow.bal b{color:#b91c1c}
+.prow.bal.zero{background:#f0fdf4;justify-content:center}
+.prow.bal.zero span,.prow.bal.zero b{color:#15803d}
+.inv-notes{font-size:13px;color:#475569;margin:0 0 12px;background:#f8fafc;border:1px solid #eef1f6;border-radius:8px;padding:8px 12px}
 .badge{display:inline-block;border-radius:6px;padding:4px 11px;font-size:12.5px;font-weight:700;margin-top:8px}
 .badge.due{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
 .badge.paid{background:#f0fdf4;color:#15803d;border:1px solid #bbf7d0}
@@ -8461,10 +8475,10 @@ table.items{width:100%;border-collapse:collapse;margin:0 0 18px}
 @media print{
   body{background:#fff}
   .bar{display:none}
-  .sheet{box-shadow:none;margin:0;max-width:none;border-radius:0;padding:14mm 15mm 11mm;display:flex;flex-direction:column;min-height:268mm}
+  .sheet{box-shadow:none;margin:0;max-width:none;border-radius:0;padding:14mm 15mm 11mm}
   .items thead{display:table-header-group}
   .items tr{page-break-inside:avoid}
-  .signs{margin-top:auto}
+  .hd,.meta,.signs,.ft{page-break-inside:avoid}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 @page{size:A4;margin:0}
@@ -8472,41 +8486,35 @@ table.items{width:100%;border-collapse:collapse;margin:0 0 18px}
 ${mode==='view'?'':'<div class="bar"><button class="pbtn" onclick="window.print()">طباعة</button><button class="pbtn ghost" onclick="window.close()">إغلاق</button></div>'}
 <div class="sheet">
   <div class="hd">
-    <div class="brand"><img class="logo" src="assets/logo-benamor.jpeg" alt="${esc(APP_CONFIG.businessName)}" onerror="this.remove()"><div><h1>${esc(APP_CONFIG.businessName)}</h1><div class="sub">${esc(INVOICE_SUBTITLE)}</div></div></div>
     <div class="doc">
       <div class="title">فاتورة بيع</div>
       <div class="invno">${sl.offline_pending?'<span style="color:#b45309">محلية — بانتظار المزامنة</span>':esc(sl.invoice_no||sl.id.slice(0,8))}</div>
       <div class="date">${esc(dateDisp)}</div>
       ${badge}${offlineBadge}
     </div>
+    <div class="logobox"><img class="logo" src="assets/logo-benamor.jpeg" alt="${esc(APP_CONFIG.businessName)}" onerror="this.remove()"></div>
+    <div class="brandbox">
+      <h1>${esc(APP_CONFIG.businessName)}</h1>
+      <div class="sub">${esc(INVOICE_SUBTITLE)}</div>
+      <div class="paybox">
+        <div class="prow"><span>طريقة الدفع</span><b>${esc(salePaymentMethodLabel(sl))}</b></div>
+        <div class="prow"><span>المجموع</span><b>${money(subtotal)} ${esc(APP_CONFIG.currency)}</b></div>
+        <div class="prow"><span>الخصم</span><b>${money(sl.discount)} ${esc(APP_CONFIG.currency)}</b></div>
+        <div class="prow"><span>المدفوع</span><b>${money(paid)} ${esc(APP_CONFIG.currency)}</b></div>
+        <div class="prow grand"><span>الإجمالي</span><b>${money(sl.total)} ${esc(APP_CONFIG.currency)}</b></div>
+        <div class="prow bal ${balance>0?'':'zero'}">${balance>0?('<span>المتبقي</span><b>'+money(balance)+' '+esc(APP_CONFIG.currency)+'</b>'):'<span>مدفوعة بالكامل ✓</span>'}</div>
+        <div class="prow"><span>القطع / الأصناف</span><b>${money(itemCount)} / ${items.length}</b></div>
+      </div>
+    </div>
   </div>
   <div class="brandline"></div>
-  <div class="meta">
+  <div class="meta" style="grid-template-columns:repeat(3,1fr)">
     <div class="f"><div class="lbl">الزبون</div><div class="val">${esc(cust?.name||'زبون نقدي')}</div></div>
     <div class="f"><div class="lbl">الهاتف</div><div class="val" dir="ltr" style="text-align:right">${esc(cust?.phone||'—')}</div></div>
     <div class="f"><div class="lbl">الفرع</div><div class="val">${esc(loc?.name||'-')}</div></div>
-    <div class="f"><div class="lbl">طريقة الدفع</div><div class="val">${esc(salePaymentMethodLabel(sl))}</div></div>
   </div>
   <table class="items"><thead><tr><th class="n">#</th><th style="text-align:center">الكود</th><th>الصنف</th>${mode==='view'?'<th>العلامة التجارية</th><th>الموديل</th>':''}<th class="n">الكمية</th><th class="n">السعر</th><th class="n">الخصم</th><th class="n">الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>
-  <div class="summary">
-    <div class="pay">
-      <div class="sec-t">تفاصيل الدفع</div>
-      <div class="row">طريقة الدفع: <b>${esc(salePaymentMethodLabel(sl))}</b></div>
-      <div class="row">المدفوع: <b>${money(paid)} ${esc(APP_CONFIG.currency)}</b></div>
-      <div class="row">إجمالي القطع: <b>${money(itemCount)}</b></div>
-      <div class="row">عدد الأصناف: <b>${items.length}</b></div>
-      ${payRows.length?'':'<div class="row"><span class="none">لم يتم تسجيل دفعة على هذه الفاتورة.</span></div>'}
-      ${sl.notes?'<div class="note"><b>ملاحظات:</b> '+esc(sl.notes)+'</div>':''}
-    </div>
-    <div class="totals">
-      <div class="r"><span>المجموع</span><b>${money(subtotal)} ${esc(APP_CONFIG.currency)}</b></div>
-      <div class="r"><span>الخصم</span><b>${money(sl.discount)} ${esc(APP_CONFIG.currency)}</b></div>
-      <div class="r"><span>المدفوع</span><b>${money(paid)} ${esc(APP_CONFIG.currency)}</b></div>
-      <div class="divider"></div>
-      <div class="grand"><span>الإجمالي</span><b>${money(sl.total)} ${esc(APP_CONFIG.currency)}</b></div>
-      <div class="due ${balance>0?'':'zero'}">${balance>0?('<span>المتبقي</span><b>'+money(balance)+' '+esc(APP_CONFIG.currency)+'</b>'):'<span>مدفوعة بالكامل ✓</span>'}</div>
-    </div>
-  </div>
+  ${(sl.notes||!payRows.length)?('<div class="inv-notes">'+(sl.notes?('<b>ملاحظات:</b> '+esc(sl.notes)):'')+(sl.notes&&!payRows.length?' — ':'')+(!payRows.length?'<span style="color:#94a3b8">لم يتم تسجيل دفعة على هذه الفاتورة.</span>':'')+'</div>'):''}
   <div class="signs">
     <div class="sg"><div class="who">توقيع البائع</div><div class="line">الاسم والتوقيع</div></div>
   </div>
@@ -13967,8 +13975,119 @@ function customerProfitRows(){
   d.fReturns.forEach(r=>{const c=cById.get(r.customer_id); const k=r.customer_id||'cash'; const o=m[k]||(m[k]={id:k,name:c?.name||'زبون نقدي',count:0,sales:0,cost:0,balance:Number(c?.balance||0)}); o.sales-=Number(r.total||0); (byRet[r.id]||[]).forEach(it=>o.cost-=Number(it.qty||0)*saleLineCost(it));});
   return Object.values(m).map(r=>({...r,profit:r.sales-r.cost}));
 }
+/* ═══ (طلب المالك — إغلاق السنة) تقرير إغلاق السنة المالية — طباعة PDF ═══
+   يلخّص مبيعات/مشتريات/أرباح السنة المختارة + لقطة الذمم والخزائن وقيمة
+   المخزون الحالية (التي تُرحَّل للسنة التالية، لا تُصفَّر). يعيد استعمال نفس
+   محرّك الأرباح (aggregateItemProfit/saleLineCost) ونافذة الطباعة
+   (stmtOpenWindow) فتتطابق أرقامه مع شاشة التقارير. قراءة فقط — لا يغيّر شيئاً. */
+function yearEndYears(){
+  const ys=new Set();
+  (sales||[]).forEach(s=>{ const y=String(s.sale_date||'').slice(0,4); if(/^\d{4}$/.test(y)) ys.add(y); });
+  (purchases||[]).forEach(p=>{ const y=String(p.purchase_date||'').slice(0,4); if(/^\d{4}$/.test(y)) ys.add(y); });
+  const cur=new Date().getFullYear(); ys.add(String(cur)); ys.add(String(cur-1));
+  return [...ys].sort((a,b)=>b.localeCompare(a));
+}
+function populateYearEndSelect(){
+  const sel=q('yearEndSelect'); if(!sel) return;
+  const years=yearEndYears(); const prev=sel.value;
+  sel.innerHTML=years.map(y=>`<option value="${y}">${y}</option>`).join('');
+  const cur=new Date().getFullYear();
+  sel.value=(prev&&years.includes(prev))?prev:(years.includes(String(cur-1))?String(cur-1):years[0]);
+}
+function printYearEndReport(){
+  const year=Number(q('yearEndSelect')?.value)||(new Date().getFullYear()-1);
+  const from=year+'-01-01', to=year+'-12-31';
+  const inY=d=>{ const s=String(d||'').slice(0,10); return s>=from && s<=to; };
+  const ySales=(sales||[]).filter(s=>inY(s.sale_date));
+  const saleIdSet=new Set(ySales.map(s=>s.id));
+  const yItems=(saleItems||[]).filter(it=>saleIdSet.has(it.sale_id));
+  const yReturns=(saleReturns||[]).filter(r=>inY(r.return_date));
+  const retIds=new Set(yReturns.map(r=>r.id));
+  const yRetItems=(saleReturnItems||[]).filter(it=>retIds.has(it.return_id));
+  const yExp=(expenses||[]).filter(e=>inY(e.expense_date));
+  const ySal=(salaryPayments||[]).filter(e=>inY(e.payment_date));
+  const yWaste=(stockWaste||[]).filter(w=>inY(w.waste_date));
+  const yPurch=(purchases||[]).filter(p=>inY(p.purchase_date));
+
+  const salesTotal=ySales.reduce((a,s)=>a+Number(s.total||0),0);
+  const returnsTotal=yReturns.reduce((a,r)=>a+Number(r.total||0),0);
+  const netSales=salesTotal-returnsTotal;
+  const agg=aggregateItemProfit(yItems,yRetItems);
+  const cogs=agg.reduce((a,r)=>a+Number(r.cost||0),0);
+  const grossProfit=netSales-cogs;
+  const expenseTotal=yExp.reduce((a,e)=>a+Number(e.amount||0),0);
+  const salaryTotal=ySal.reduce((a,e)=>a+Number(e.amount||0),0);
+  const wasteTotal=yWaste.reduce((a,w)=>a+Number(w.total_value||0),0);
+  const netProfit=grossProfit-expenseTotal-salaryTotal-wasteTotal;
+  const purchTotal=yPurch.reduce((a,p)=>a+Number(p.total||0),0);
+
+  const customerDebt=(customers||[]).reduce((a,c)=>a+Math.max(0,Number(c.balance||0)),0);
+  const supplierDebt=(suppliers||[]).reduce((a,s)=>a+Math.max(0,Number(s.balance||0)),0);
+  const stockValue=(stock||[]).reduce((a,st)=>a+Number(st.qty||0)*productCost(st.product_code),0);
+  const cashAccts=(financeAccounts||[]).filter(a=>a.active!==false);
+  const cashTotal=cashAccts.reduce((a,x)=>a+Number(x.balance||0),0);
+
+  const months={};
+  for(let m=1;m<=12;m++) months[String(m).padStart(2,'0')]={sales:0,returns:0,cost:0,exp:0,waste:0};
+  const bySale=indexSaleItemsBySale(yItems);
+  ySales.forEach(s=>{ const m=String(s.sale_date||'').slice(5,7); if(months[m]){ months[m].sales+=Number(s.total||0); (bySale.get(s.id)||[]).forEach(it=>months[m].cost+=Number(it.qty||0)*saleLineCost(it)); } });
+  yReturns.forEach(r=>{ const m=String(r.return_date||'').slice(5,7); if(months[m]) months[m].returns+=Number(r.total||0); });
+  yExp.forEach(e=>{ const m=String(e.expense_date||'').slice(5,7); if(months[m]) months[m].exp+=Number(e.amount||0); });
+  ySal.forEach(e=>{ const m=String(e.payment_date||'').slice(5,7); if(months[m]) months[m].exp+=Number(e.amount||0); });
+  yWaste.forEach(w=>{ const m=String(w.waste_date||'').slice(5,7); if(months[m]) months[m].waste+=Number(w.total_value||0); });
+  const monthNames=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  const monthRows=Object.entries(months).map(([m,r])=>{ const net=r.sales-r.returns-r.cost-r.exp-r.waste; return `<tr><td>${monthNames[Number(m)-1]}</td><td class="num">${money(r.sales)}</td><td class="num">${money(r.returns)}</td><td class="num">${money(r.cost)}</td><td class="num">${money(r.exp)}</td><td class="num">${r.waste?('−'+money(r.waste)):'0'}</td><td class="num"><b>${money(net)}</b></td></tr>`; }).join('');
+
+  const accRows=cashAccts.map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.account_type==='cash'?'نقدي':a.account_type==='bank'?'مصرف':'بطاقة')}</td><td class="num">${money(a.balance)}</td></tr>`).join('')||'<tr><td colspan="3">لا توجد حسابات.</td></tr>';
+  const cur=APP_CONFIG.currency;
+
+  const header=`<div class="idbox">
+    <div><span>السنة المالية</span><b>${year}</b></div>
+    <div><span>الفترة</span><b><bdo dir="ltr">${from} ← ${to}</bdo></b></div>
+    <div><span>عدد فواتير البيع</span><b>${ySales.length}</b></div>
+    <div><span>عدد فواتير الشراء</span><b>${yPurch.length}</b></div>
+  </div>`;
+
+  const body=`
+  <div class="ttls">
+    <div><span>صافي المبيعات</span><b>${money(netSales)} ${cur}</b></div>
+    <div><span>إجمالي المشتريات</span><b>${money(purchTotal)} ${cur}</b></div>
+    <div><span>تكلفة البضاعة المباعة</span><b>${money(cogs)} ${cur}</b></div>
+    <div class="bal"><span>صافي الربح</span><b>${money(netProfit)} ${cur}</b></div>
+  </div>
+  <h3 style="color:#1d4ed8;margin:16px 0 4px">① نتيجة السنة (الأرباح)</h3>
+  <table><tbody>
+    <tr><td>إجمالي المبيعات</td><td class="num">${money(salesTotal)}</td></tr>
+    <tr><td>مرتجعات البيع</td><td class="num">${money(returnsTotal)}</td></tr>
+    <tr><td>صافي المبيعات</td><td class="num"><b>${money(netSales)}</b></td></tr>
+    <tr><td>تكلفة البضاعة المباعة</td><td class="num">${money(cogs)}</td></tr>
+    <tr class="docrow"><td>مجمل الربح</td><td class="num">${money(grossProfit)}</td></tr>
+    <tr><td>المصاريف التشغيلية</td><td class="num">${money(expenseTotal)}</td></tr>
+    <tr><td>المرتبات</td><td class="num">${money(salaryTotal)}</td></tr>
+    <tr><td>بضاعة تالفة</td><td class="num">${wasteTotal?('−'+money(wasteTotal)):'0'}</td></tr>
+    <tr class="opening"><td><b>صافي الربح</b></td><td class="num"><b>${money(netProfit)}</b></td></tr>
+  </tbody></table>
+
+  <h3 style="color:#1d4ed8;margin:16px 0 4px">② التفصيل الشهري</h3>
+  <table><thead><tr><th>الشهر</th><th class="num">المبيعات</th><th class="num">المرتجعات</th><th class="num">التكلفة</th><th class="num">مصاريف+مرتبات</th><th class="num">تالف</th><th class="num">صافي الشهر</th></tr></thead><tbody>${monthRows}</tbody></table>
+
+  <h3 style="color:#1d4ed8;margin:16px 0 4px">③ اللقطة الحالية — تُرحَّل إلى ${year+1}</h3>
+  <div class="ttls">
+    <div><span>ديون الزبائن (لنا)</span><b>${money(customerDebt)} ${cur}</b></div>
+    <div><span>ديون الموردين (علينا)</span><b>${money(supplierDebt)} ${cur}</b></div>
+    <div><span>قيمة المخزون بالتكلفة</span><b>${money(stockValue)} ${cur}</b></div>
+    <div><span>إجمالي الخزائن والحسابات</span><b>${money(cashTotal)} ${cur}</b></div>
+  </div>
+  <table><thead><tr><th>الحساب</th><th>النوع</th><th class="num">الرصيد</th></tr></thead><tbody>${accRows}</tbody></table>
+
+  <p style="font-size:11.5px;color:#64748b;margin-top:12px;line-height:1.7">• الأرباح تقديرية: الفواتير المهاجَرة من النظام القديم قد تكون بلا أصناف فلا تظهر تكلفتها بدقّة.<br>• «اللقطة الحالية» تعكس الأرصدة لحظة الطباعة (= أرصدة إقفال السنة إن طُبع التقرير مطلع السنة الجديدة قبل أي حركة). المخزون والديون والخزائن تستمر تلقائياً إلى السنة التالية ولا تُصفَّر.</p>
+  `;
+  stmtOpenWindow('تقرير إغلاق السنة المالية '+year, header, body);
+}
+
 function renderReports(){
   if(!q('repSalesTotal')) return;
+  populateYearEndSelect();
   const from=q('reportFrom')?.value||''; const to=q('reportTo')?.value||''; const loc=q('reportLocation')?.value||'';
   const filteredSales=sales.filter(sl=>inDateRange(sl.sale_date,from,to) && (!loc || sl.location_id===loc));
   const saleIds=new Set(filteredSales.map(s=>s.id));
