@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b1220">
+<link rel="manifest" href="dashboard.webmanifest">
+<link rel="apple-touch-icon" href="logo-benamor.jpeg">
+<title>لوحة المنظومة - بن عمر</title>
+<style>
+  :root{
+    --bg:#0b1220; --bg2:#0f172a; --card:#151f34; --card2:#0d1627; --border:#273449;
+    --txt:#e9eef6; --muted:#8aa0bd; --dim:#5b6b84;
+    --blue:#38bdf8; --indigo:#6366f1; --good:#22c55e; --warn:#f59e0b; --bad:#ef4444; --purple:#a855f7; --teal:#2dd4bf;
+    --shadow:0 10px 30px rgba(0,0,0,.35);
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; }
+  body{ font-family:"Cairo","Segoe UI",system-ui,Tahoma,Arial,sans-serif; color:var(--txt);
+        background:
+          radial-gradient(1200px 600px at 90% -10%, rgba(99,102,241,.18), transparent 60%),
+          radial-gradient(900px 500px at -10% 0%, rgba(56,189,248,.14), transparent 55%),
+          var(--bg);
+        min-height:100vh; min-height:100dvh; font-size:15px; }
+  .hidden{ display:none !important; }
+  .ltr{ direction:ltr; } .muted{ color:var(--muted); } .dim{ color:var(--dim); }
+  .wrap{ max-width:1080px; margin:0 auto; padding:0 12px 40px; }
+
+  /* ===== top bar ===== */
+  .topbar{ position:sticky; top:0; z-index:20; backdrop-filter:blur(10px);
+    background:linear-gradient(to bottom, rgba(11,18,32,.92), rgba(11,18,32,.72));
+    border-bottom:1px solid var(--border); }
+  .topbar .in{ max-width:1080px; margin:0 auto; padding:10px 12px; display:flex; align-items:center; gap:10px; }
+  .brand{ display:flex; align-items:center; gap:10px; min-width:0; }
+  .brand img{ width:40px; height:40px; border-radius:11px; object-fit:cover; box-shadow:var(--shadow); }
+  .brand .t{ line-height:1.15; min-width:0; }
+  .brand .t b{ font-size:16px; display:block; }
+  .brand .t span{ font-size:11px; color:var(--muted); }
+  .spacer{ flex:1; }
+  .iconbtn{ border:1px solid var(--border); background:var(--card); color:var(--txt); border-radius:11px;
+    padding:9px 12px; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:6px; }
+  .iconbtn:active{ background:var(--card2); }
+  .iconbtn.sm{ padding:8px 10px; }
+  .spin-ic{ display:inline-block; }
+  .spinning .spin-ic{ animation:spin .8s linear infinite; }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+
+  /* ===== login ===== */
+  .login{ max-width:380px; margin:8vh auto 0; padding:0 16px; text-align:center; }
+  .login img{ width:84px; height:84px; border-radius:22px; object-fit:cover; box-shadow:var(--shadow); }
+  .login h1{ font-size:20px; margin:14px 0 4px; }
+  .login .card{ text-align:right; margin-top:18px; }
+  label{ display:block; font-size:12px; color:var(--muted); margin:12px 0 6px; }
+  input{ width:100%; padding:13px; border-radius:12px; border:1px solid var(--border); background:var(--card2); color:var(--txt); font-family:inherit; font-size:15px; }
+  input:focus{ outline:2px solid var(--blue); outline-offset:0; }
+  button.primary{ width:100%; margin-top:16px; border:0; border-radius:12px; padding:14px; font-weight:800; font-size:15px;
+    cursor:pointer; color:#04243a; background:linear-gradient(135deg,var(--blue),var(--indigo)); }
+  button.primary:disabled{ opacity:.55; }
+  .err{ color:#fda4af; font-size:13px; line-height:1.7; }
+
+  /* ===== cards / grid ===== */
+  .card{ background:linear-gradient(180deg, var(--card), var(--card2)); border:1px solid var(--border);
+    border-radius:18px; padding:16px; box-shadow:var(--shadow); }
+  .sec-title{ display:flex; align-items:center; gap:8px; margin:22px 2px 10px; font-size:15px; font-weight:800; color:#cdd9ec; }
+  .sec-title .ic{ font-size:17px; } .sec-title .hint{ font-size:11px; color:var(--dim); font-weight:600; }
+
+  .kpis{ display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-top:14px; }
+  .kpi{ border-radius:18px; padding:15px 15px 16px; position:relative; overflow:hidden; border:1px solid var(--border);
+    background:linear-gradient(180deg, var(--card), var(--card2)); box-shadow:var(--shadow); }
+  .kpi .ic{ position:absolute; inset-inline-start:12px; top:12px; width:38px; height:38px; border-radius:11px;
+    display:flex; align-items:center; justify-content:center; font-size:19px; }
+  .kpi .lbl{ font-size:12.5px; color:var(--muted); margin-inline-start:48px; min-height:38px; display:flex; align-items:center; font-weight:700; }
+  .kpi .val{ font-size:23px; font-weight:800; direction:ltr; text-align:right; margin-top:4px; letter-spacing:-.5px; }
+  .kpi .cur{ font-size:12px; color:var(--muted); font-weight:700; }
+  .kpi .ksub{ font-size:11.5px; color:var(--muted); direction:ltr; text-align:right; margin-top:4px; }
+  .kpi .ksub b{ color:#cbd5e1; }
+  .cap{ text-align:center; font-size:13px; color:var(--muted); margin:16px 0 2px; font-weight:700; }
+  .cap b{ color:#dbe6f5; }
+  .kpi.blue .ic{ background:rgba(56,189,248,.16); color:var(--blue); }
+  .kpi.green .ic{ background:rgba(34,197,94,.16); color:var(--good); }
+  .kpi.amber .ic{ background:rgba(245,158,11,.16); color:var(--warn); }
+  .kpi.purple .ic{ background:rgba(168,85,247,.16); color:var(--purple); }
+  .kpi.blue .val{ color:#bfe7ff; } .kpi.green .val{ color:#bbf3cf; }
+  .kpi.amber .val{ color:#ffe3b0; } .kpi.purple .val{ color:#e7cdff; }
+  .kpi .top{ position:absolute; inset-inline-end:14px; top:14px; font-size:11px; color:var(--dim); }
+
+  /* branches */
+  .branch-row{ display:flex; align-items:center; gap:10px; padding:11px 2px; border-bottom:1px solid var(--border); }
+  .branch-row:last-child{ border-bottom:0; }
+  .branch-row .nm{ font-weight:700; font-size:14px; min-width:92px; }
+  .branch-row .barwrap{ flex:1; height:10px; border-radius:999px; background:var(--card2); overflow:hidden; }
+  .branch-row .bar{ height:100%; border-radius:999px; background:linear-gradient(90deg,var(--blue),var(--indigo)); }
+  .branch-row .amt{ font-weight:800; direction:ltr; min-width:92px; text-align:left; color:#bfe7ff; }
+  .branch-row .pct{ font-size:11px; color:var(--muted); min-width:40px; text-align:left; direction:ltr; }
+
+  /* doc lists */
+  .lists{ display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  .doc{ display:flex; align-items:flex-start; gap:10px; padding:11px 2px; border-bottom:1px dashed var(--border); }
+  .doc:last-child{ border-bottom:0; }
+  .doc .main{ flex:1; min-width:0; }
+  .doc .no{ font-weight:800; font-size:13px; direction:ltr; }
+  .doc .meta{ font-size:11.5px; color:var(--muted); margin-top:2px; line-height:1.5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .doc .right{ text-align:left; direction:ltr; white-space:nowrap; }
+  .doc .amt{ font-weight:800; font-size:14px; }
+  .doc .sub{ font-size:11px; margin-top:2px; }
+  .amt.in{ color:#bbf3cf; } .amt.out{ color:#ffd0b0; } .amt.exp{ color:#ffb4b4; }
+  .sub.due{ color:var(--warn); } .sub.paid{ color:var(--good); }
+  .chip{ display:inline-block; font-size:10.5px; padding:1px 7px; border-radius:999px; background:var(--card2); border:1px solid var(--border); color:var(--muted); }
+
+  .empty{ text-align:center; color:var(--dim); padding:18px 0; font-size:13px; }
+  .load{ text-align:center; color:var(--muted); padding:30px 0; }
+  .updated{ text-align:center; color:var(--dim); font-size:11.5px; margin:20px 0 0; }
+  .toast{ position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#0b1220; color:#fff;
+    border:1px solid var(--border); padding:11px 16px; border-radius:12px; font-size:13.5px; z-index:60; max-width:90%;
+    text-align:center; box-shadow:var(--shadow); }
+  .toast.err{ border-color:var(--bad); } .toast.ok{ border-color:var(--good); }
+
+  @media(max-width:860px){ .kpis{ grid-template-columns:repeat(2,1fr); } .lists{ grid-template-columns:1fr; } }
+  @media(max-width:360px){ .kpi .val{ font-size:20px; } }
+</style>
+</head>
+<body>
+
+<!-- ═══════ LOGIN ═══════ -->
+<div id="loginScreen" class="login">
+  <img src="logo-benamor.jpeg" alt="">
+  <h1>لوحة المنظومة</h1>
+  <div class="muted">مجموعة بن عمر — متابعة سريعة من التلفون</div>
+  <div class="card">
+    <label>المعرّف</label>
+    <input id="loginId" autocomplete="username" placeholder="اسم المستخدم">
+    <label>الكود السري</label>
+    <input id="loginCode" type="password" autocomplete="current-password" placeholder="الكود">
+    <button class="primary" id="loginBtn">دخول</button>
+    <div id="loginMsg" class="muted" style="margin-top:12px;line-height:1.6"></div>
+  </div>
+  <div class="dim" style="font-size:11px;margin-top:14px">نسخة <span id="verLabel"></span> · تحتاج صلاحية مدير لعرض كل الفروع</div>
+</div>
+
+<!-- ═══════ DASHBOARD ═══════ -->
+<div id="dashScreen" class="hidden">
+  <div class="topbar">
+    <div class="in">
+      <div class="brand">
+        <img src="logo-benamor.jpeg" alt="">
+        <div class="t"><b>لوحة المنظومة</b><span id="whoLine"></span></div>
+      </div>
+      <div class="spacer"></div>
+      <button class="iconbtn sm" id="refreshBtn" title="تحديث"><span class="spin-ic">🔄</span></button>
+      <button class="iconbtn sm" onclick="doLogout()" title="خروج">خروج</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div id="dashBody">
+      <div class="load">جارٍ تحميل البيانات…</div>
+    </div>
+    <div class="updated" id="updatedLine"></div>
+  </div>
+</div>
+
+<script>
+/* ════════════════ إعداد ════════════════ */
+const SUPABASE_URL="https://kkqbkumobeimwuscxztu.supabase.co";
+const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0";
+const APP_VER="1.0 (20261224)";
+const CURRENCY="د.ل";
+document.getElementById('verLabel').textContent=APP_VER;
+
+/* ════════════════ حالة ════════════════ */
+let session={ id:localStorage.getItem('db_id')||'', code:localStorage.getItem('db_code')||'',
+              token:localStorage.getItem('db_token')||'', exp:Number(localStorage.getItem('db_exp')||0),
+              uid:localStorage.getItem('db_uid')||'' };
+let busy=false, locMap=new Map();
+
+/* ════════════════ أدوات ════════════════ */
+const q=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money=n=>{ const v=Math.round((Number(n)||0)*100)/100; return v.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2}); };
+const k=n=>{ n=Number(n)||0; const a=Math.abs(n); if(a>=1e6) return (n/1e6).toFixed(a>=1e7?0:1)+'M'; if(a>=1e4) return (n/1e3).toFixed(a>=1e5?0:1)+'K'; return money(n); };
+function toast(msg,kind='ok',ms=2800){ const t=document.createElement('div'); t.className='toast '+kind; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),ms); }
+function staffEmail(id){ return String(id||'').trim().toLowerCase()+'@bag.com'; }
+function monthStart(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`; }
+function todayStr(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+
+/* ════════════════ مصادقة + REST ════════════════ */
+async function authSignIn(id,code){
+  const r=await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`,{method:'POST',
+    headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({email:staffEmail(id),password:code})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.access_token) throw new Error(j.error_description||j.msg||j.message||'فشل الدخول');
+  session.token=j.access_token; session.uid=j.user?.id||''; session.exp=Math.floor(Date.now()/1000)+Number(j.expires_in||3600);
+  localStorage.setItem('db_token',session.token); localStorage.setItem('db_exp',String(session.exp)); localStorage.setItem('db_uid',session.uid);
+  return j.user;
+}
+async function ensureToken(){
+  if(session.token && session.exp-60>Math.floor(Date.now()/1000)) return session.token;
+  if(session.id && session.code){ await authSignIn(session.id,session.code); return session.token; }
+  throw new Error('انتهت الجلسة — سجّل الدخول من جديد');
+}
+async function rest(path,opts={},retry=true){
+  await ensureToken();
+  const headers={apikey:SUPABASE_KEY,Authorization:'Bearer '+session.token,'Content-Type':'application/json',...(opts.headers||{})};
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/${path}`,{...opts,headers});
+  if(r.status===401 && retry){ session.token=''; session.exp=0; return rest(path,opts,false); }
+  const txt=await r.text(); const data=txt?JSON.parse(txt):null;
+  if(!r.ok) throw new Error((data&&(data.message||data.hint))||txt||('HTTP '+r.status));
+  return data;
+}
+async function restAll(table,select,extra=''){
+  let out=[],off=0,page=1000;
+  for(let i=0;i<60;i++){
+    const rows=await rest(`${table}?select=${select}${extra}&limit=${page}&offset=${off}`);
+    if(!rows||!rows.length) break; out=out.concat(rows); if(rows.length<page) break; off+=page;
+  }
+  return out;
+}
+
+/* ════════════════ الدخول ════════════════ */
+async function doLogin(){
+  if(busy) return;
+  const id=q('loginId').value.trim().toLowerCase(), code=q('loginCode').value.trim();
+  if(id.length<2||code.length<3){ q('loginMsg').innerHTML='<span class="err">اكتب المعرّف والكود.</span>'; return; }
+  busy=true; q('loginBtn').disabled=true; q('loginMsg').textContent='جارٍ الدخول…';
+  try{
+    await authSignIn(id,code);
+    session.id=id; session.code=code;
+    localStorage.setItem('db_id',id); localStorage.setItem('db_code',code);
+    enterApp();
+  }catch(e){ q('loginMsg').innerHTML='<span class="err">'+esc(e.message||'فشل الدخول')+'</span>'; }
+  finally{ busy=false; q('loginBtn').disabled=false; }
+}
+function doLogout(){
+  ['db_token','db_exp','db_uid'].forEach(x=>localStorage.removeItem(x));
+  session.token=''; session.exp=0;
+  q('dashScreen').classList.add('hidden'); q('loginScreen').classList.remove('hidden');
+  q('loginCode').value=session.code||'';
+}
+
+/* ════════════════ دخول اللوحة ════════════════ */
+function enterApp(){
+  q('whoLine').textContent=session.id;
+  q('loginScreen').classList.add('hidden'); q('dashScreen').classList.remove('hidden');
+  loadDash();
+}
+
+/* ════════════════ تحميل البيانات ════════════════ */
+async function loadDash(){
+  if(q('refreshBtn')) q('refreshBtn').classList.add('spinning');
+  const ms=monthStart(), today=todayStr();
+  try{
+    const [locs, latestSales, latestPur, latestExp, monthSales, monthItems, monthExp, monthSal] = await Promise.all([
+      restAll('pos_locations','id,name,is_sales_location,location_type','&order=name.asc'),
+      rest(`pos_sales?select=id,invoice_no,sale_date,location_id,customer_id,total,paid_amount,balance_due,status&order=sale_date.desc,created_at.desc&limit=8`),
+      rest(`pos_purchases?select=id,purchase_no,invoice_no,purchase_date,location_id,supplier_id,total,paid_amount&order=purchase_date.desc,created_at.desc&limit=8`),
+      rest(`pos_expenses?select=id,expense_date,title,notes,location_id,amount,created_by&order=expense_date.desc,created_at.desc&limit=8`),
+      restAll('pos_sales','location_id,total,balance_due,sale_date,status',`&sale_date=gte.${ms}&status=neq.cancelled`),
+      restAll('pos_sale_items','qty,line_total,unit_cost_at_sale',`&created_at=gte.${ms}T00:00:00`),
+      restAll('pos_expenses','amount,expense_date',`&expense_date=gte.${ms}`),
+      restAll('pos_salary_payments','amount,payment_date',`&payment_date=gte.${ms}`).catch(()=>[])
+    ]);
+
+    locMap=new Map((locs||[]).map(l=>[l.id,l.name]));
+
+    /* أسماء الموردين والزبائن للمستندات الأخيرة فقط */
+    const supIds=[...new Set((latestPur||[]).map(p=>p.supplier_id).filter(Boolean))];
+    const custIds=[...new Set((latestSales||[]).map(s=>s.customer_id).filter(Boolean))];
+    const [sups,custs]=await Promise.all([
+      supIds.length? rest(`pos_suppliers?select=id,name&id=in.(${supIds.join(',')})`).catch(()=>[]) : [],
+      custIds.length? rest(`pos_customers?select=id,name&id=in.(${custIds.join(',')})`).catch(()=>[]) : []
+    ]);
+    const supMap=new Map((sups||[]).map(s=>[s.id,s.name]));
+    const custMap=new Map((custs||[]).map(c=>[c.id,c.name]));
+
+    /* حسابات الشهر */
+    const monthSalesTotal=(monthSales||[]).reduce((a,s)=>a+Number(s.total||0),0);
+    const todaySalesTotal=(monthSales||[]).filter(s=>s.sale_date===today).reduce((a,s)=>a+Number(s.total||0),0);
+    const rev=(monthItems||[]).reduce((a,it)=>a+Number(it.line_total||0),0);
+    const cogs=(monthItems||[]).reduce((a,it)=>a+Number(it.qty||0)*Number(it.unit_cost_at_sale||0),0);
+    const grossProfit=rev-cogs;
+    const expTotal=(monthExp||[]).reduce((a,e)=>a+Number(e.amount||0),0)
+                 +(monthSal||[]).reduce((a,e)=>a+Number(e.amount||0),0);
+    const netProfit=grossProfit-expTotal;
+
+    /* المبيعات حسب الفرع */
+    const byBranch=new Map();
+    (monthSales||[]).forEach(s=>{ const kk=s.location_id||'—'; byBranch.set(kk,(byBranch.get(kk)||0)+Number(s.total||0)); });
+    const branches=[...byBranch.entries()].map(([id,v])=>({name:locMap.get(id)||'—',v})).sort((a,b)=>b.v-a.v);
+
+    renderDash({
+      monthLabel: new Intl.DateTimeFormat('ar-LY',{month:'long',year:'numeric'}).format(new Date()),
+      monthSalesTotal, todaySalesTotal, grossProfit, expTotal, netProfit,
+      branches,
+      latestSales:(latestSales||[]).map(s=>({...s, _branch:locMap.get(s.location_id)||'', _cust:custMap.get(s.customer_id)||''})),
+      latestPur:(latestPur||[]).map(p=>({...p, _branch:locMap.get(p.location_id)||'', _sup:supMap.get(p.supplier_id)||''})),
+      latestExp:(latestExp||[]).map(e=>({...e, _branch:locMap.get(e.location_id)||''}))
+    });
+    q('updatedLine').textContent='آخر تحديث: '+new Date().toLocaleString('en-GB',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'});
+  }catch(e){
+    const msg=String(e&&e.message||e);
+    q('dashBody').innerHTML=`<div class="card" style="margin-top:16px"><div class="err">تعذّر تحميل البيانات: ${esc(msg)}</div>
+      <button class="iconbtn" style="margin-top:12px" onclick="loadDash()">إعادة المحاولة</button></div>`;
+    if(/الجلسة|session|JWT|401/i.test(msg)) setTimeout(doLogout,1200);
+  }finally{ if(q('refreshBtn')) q('refreshBtn').classList.remove('spinning'); }
+}
+
+/* ════════════════ الرسم ════════════════ */
+function kpi(cls,ic,lbl,val,cur,sub){
+  return `<div class="kpi ${cls}"><div class="ic">${ic}</div>
+    <div class="lbl">${esc(lbl)}</div>
+    <div class="val">${val}<span class="cur"> ${esc(cur||CURRENCY)}</span></div>
+    ${sub?`<div class="ksub">${sub}</div>`:''}</div>`;
+}
+function renderDash(d){
+  const max=Math.max(1,...d.branches.map(b=>b.v));
+  const branchHtml = d.branches.length ? d.branches.map(b=>{
+    const pct=Math.round(b.v/max*100), share=d.monthSalesTotal?Math.round(b.v/d.monthSalesTotal*100):0;
+    return `<div class="branch-row"><div class="nm">${esc(b.name)}</div>
+      <div class="barwrap"><div class="bar" style="width:${pct}%"></div></div>
+      <div class="amt">${money(b.v)}</div><div class="pct">${share}%</div></div>`;
+  }).join('') : '<div class="empty">لا مبيعات هذا الشهر بعد.</div>';
+
+  const salesHtml = d.latestSales.length ? d.latestSales.map(s=>{
+    const due=Number(s.balance_due||0)>0.004;
+    return `<div class="doc"><div class="main">
+        <div class="no">${esc(s.invoice_no||String(s.id).slice(0,8))}</div>
+        <div class="meta">${esc(s.sale_date||'')} · ${esc(s._cust||'زبون نقدي')}${s._branch?' · <span class="chip">'+esc(s._branch)+'</span>':''}</div>
+      </div><div class="right"><div class="amt in">${money(s.total)}</div>
+        <div class="sub ${due?'due':'paid'}">${due?'متبقٍ '+money(s.balance_due):'مدفوعة'}</div></div></div>`;
+  }).join('') : '<div class="empty">لا فواتير.</div>';
+
+  const purHtml = d.latestPur.length ? d.latestPur.map(p=>{
+    const due=Number(p.total||0)-Number(p.paid_amount||0)>0.004;
+    return `<div class="doc"><div class="main">
+        <div class="no">${esc(p.purchase_no||p.invoice_no||String(p.id).slice(0,8))}</div>
+        <div class="meta">${esc(p.purchase_date||'')} · ${esc(p._sup||'مورّد')}${p._branch?' · <span class="chip">'+esc(p._branch)+'</span>':''}</div>
+      </div><div class="right"><div class="amt out">${money(p.total)}</div>
+        <div class="sub ${due?'due':'paid'}">${due?'متبقٍ '+money(Number(p.total)-Number(p.paid_amount||0)):'مسدَّدة'}</div></div></div>`;
+  }).join('') : '<div class="empty">لا مشتريات.</div>';
+
+  const expHtml = d.latestExp.length ? d.latestExp.map(e=>{
+    return `<div class="doc"><div class="main">
+        <div class="no" style="direction:rtl">${esc(e.title||'مصروف')}</div>
+        <div class="meta">${esc(e.expense_date||'')}${e._branch?' · <span class="chip">'+esc(e._branch)+'</span>':''}${e.created_by?' · '+esc(e.created_by):''}</div>
+      </div><div class="right"><div class="amt exp">${money(e.amount)}</div></div></div>`;
+  }).join('') : '<div class="empty">لا مصاريف.</div>';
+
+  q('dashBody').innerHTML=`
+    <div class="cap">ملخّص شهر <b>${esc(d.monthLabel)}</b></div>
+    <div class="kpis">
+      ${kpi('blue','💰','مبيعات هذا الشهر', money(d.monthSalesTotal), CURRENCY, 'اليوم: <b>'+money(d.todaySalesTotal)+'</b> '+CURRENCY)}
+      ${kpi('green','📈','ربح البضاعة', money(d.grossProfit), CURRENCY)}
+      ${kpi('amber','🧾','المصاريف والمرتبات', money(d.expTotal), CURRENCY)}
+      ${kpi('purple','✨','صافي الربح التقديري', money(d.netProfit), CURRENCY)}
+    </div>
+
+    <div class="sec-title"><span class="ic">🏬</span> المبيعات حسب الفرع <span class="hint">— هذا الشهر</span></div>
+    <div class="card">${branchHtml}</div>
+
+    <div class="lists">
+      <div>
+        <div class="sec-title"><span class="ic">🧾</span> آخر فواتير البيع</div>
+        <div class="card">${salesHtml}</div>
+      </div>
+      <div>
+        <div class="sec-title"><span class="ic">📦</span> آخر المشتريات</div>
+        <div class="card">${purHtml}</div>
+      </div>
+      <div>
+        <div class="sec-title"><span class="ic">💸</span> آخر المصاريف</div>
+        <div class="card">${expHtml}</div>
+      </div>
+    </div>
+
+    <p class="dim" style="font-size:11px;margin-top:18px;line-height:1.8">
+      • ربح البضاعة = إجمالي بيع الأصناف − تكلفتها وقت البيع (تقديري للفواتير المهاجَرة بلا أصناف).<br>
+      • صافي الربح التقديري = ربح البضاعة − المصاريف والمرتبات المسجّلة هذا الشهر.<br>
+      • الأرقام تتبع صلاحيتك: إن لم تظهر كل الفروع فحسابك لا يملك صلاحية مدير.
+    </p>`;
+}
+
+/* ════════════════ إقلاع ════════════════ */
+q('loginBtn').addEventListener('click',doLogin);
+q('loginCode').addEventListener('keydown',e=>{ if(e.key==='Enter') doLogin(); });
+q('refreshBtn').addEventListener('click',()=>{ if(!q('refreshBtn').classList.contains('spinning')) loadDash(); });
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('dashboard-sw.js').catch(()=>{}); }
+(async()=>{
+  if(session.id && session.code){ q('loginId').value=session.id; q('loginCode').value=session.code;
+    try{ await ensureToken(); enterApp(); }catch(_e){ q('loginScreen').classList.remove('hidden'); } }
+  else q('loginScreen').classList.remove('hidden');
+})();
+</script>
+</body>
+</html>
