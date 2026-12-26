@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261226-1341';
+const APP_BUILD='b20261226-2136';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -4749,6 +4749,24 @@ function fillLedgerBranchFilter(sid){
   el.innerHTML=opts.join('');
   if(cur && [...el.options].some(o=>o.value===cur)) el.value=cur; else el.value='';
 }
+/* عرض تفصيلي بالأصناف على الشاشة (بدل الاضطرار للطباعة) — طلب المالك */
+let ledgerShowItems=false, ledgerItemsLoading=false;
+const ledgerPurHdr={}, ledgerPurIt={};
+async function loadLedgerItems(ids){
+  const uniq=[...new Set((ids||[]).filter(Boolean))];
+  if(uniq.length>400){ toast('عدد فواتير الشراء كبير ('+uniq.length+') — ضيّق نطاق التاريخ لعرض الأصناف على الشاشة','warn'); ledgerShowItems=false; syncLedgerItemsBtn(); renderLedger(); return; }
+  ledgerItemsLoading=true;
+  try{
+    uniq.forEach(id=>{ if(!(id in ledgerPurIt)) ledgerPurIt[id]=[]; });   /* علّمها «محمّلة» ولو فارغة لتفادي إعادة الجلب */
+    const hdrs=await stmtFetchByIds('pos_purchases','id',uniq,'id,invoice_no,purchase_no,total,paid_amount,purchase_date');
+    const its =await stmtFetchByIds('pos_purchase_items','purchase_id',uniq,'purchase_id,product_code,product_name,qty,unit_cost,line_total');
+    hdrs.forEach(h=>ledgerPurHdr[h.id]=h);
+    its.forEach(it=>{ (ledgerPurIt[it.purchase_id]=ledgerPurIt[it.purchase_id]||[]).push(it); });
+  }catch(e){ console.warn('loadLedgerItems فشل',e); }
+  finally{ ledgerItemsLoading=false; renderLedger(); }
+}
+function syncLedgerItemsBtn(){ const b=q('ledgerItemsToggle'); if(!b) return; b.classList.toggle('secondary',!ledgerShowItems); b.textContent=ledgerShowItems?'📋 إخفاء الأصناف':'📋 عرض الأصناف على الشاشة'; }
+function toggleLedgerItems(){ if(!(q('ledgerSupplier')?.value||'')){ toast('اختر المورد أولاً','warn'); return; } ledgerShowItems=!ledgerShowItems; syncLedgerItemsBtn(); renderLedger(); }
 function renderLedger(){
   const sid=q('ledgerSupplier').value;
   const split=supplierIsSplit(sid);                               /* (0201) حالة خاصة فقط */
@@ -4777,10 +4795,31 @@ function renderLedger(){
   let running=opening;
   /* عمود الفرع: للمورّد العادي يظهر فقط في فاتورة الشراء وإرجاع الشراء — الدفعات موحّدة */
   const brCell = l => (split || l.entry_type==='purchase' || l.entry_type==='return') ? supplierLedgerBranchName(l.location_id) : '';
-  const lines=[];
-  if(from) lines.push(`<tr style="background:#f1f5f9"><td>${esc(from)}</td><td>رصيد ما قبل الفترة</td><td>—</td><td>—</td><td>${opening<0?money(-opening):''}</td><td>${opening>0?money(opening):''}</td><td><b>${money(running)}</b></td></tr>`);
-  rows.forEach(l=>{running += Number(l.credit||0)-Number(l.debit||0); lines.push(`<tr><td>${esc(l.entry_date)}</td><td>${esc(typeLabel(l.entry_type))}</td><td>${esc(l.description||'')}</td><td>${esc(brCell(l))}</td><td>${money(l.debit)}</td><td>${money(l.credit)}</td><td><b>${money(running)}</b></td></tr>`);});
-  const rendered = lines.reverse().join('');
+  /* عند تفعيل العرض التفصيلي: حمِّل أصناف فواتير الشراء الظاهرة الناقصة ثم أعِد الرسم */
+  if(ledgerShowItems){
+    const missing=[]; rows.forEach(l=>{ if(l.reference_table==='pos_purchases'&&l.reference_id&&!(l.reference_id in ledgerPurIt)) missing.push(l.reference_id); });
+    if(missing.length && !ledgerItemsLoading) loadLedgerItems(missing);
+  }
+  /* نبني كل قيد كمجموعة (السطر الرئيسي + صف الأصناف) ثم نعكس المجموعات لإبقاء الأصناف تحت فاتورتها */
+  const groups=[];
+  if(from) groups.push([`<tr style="background:#f1f5f9"><td>${esc(from)}</td><td>رصيد ما قبل الفترة</td><td>—</td><td>—</td><td>${opening<0?money(-opening):''}</td><td>${opening>0?money(opening):''}</td><td><b>${money(running)}</b></td></tr>`]);
+  rows.forEach(l=>{
+    running += Number(l.credit||0)-Number(l.debit||0);
+    const isPur = l.reference_table==='pos_purchases';
+    const its = (ledgerShowItems&&isPur)?(ledgerPurIt[l.reference_id]||[]):[];
+    const hi  = its.length?' style="background:#eff6ff;font-weight:600"':'';
+    const g=[`<tr${hi}><td>${esc(l.entry_date)}</td><td>${esc(typeLabel(l.entry_type))}</td><td>${esc(l.description||'')}</td><td>${esc(brCell(l))}</td><td>${money(l.debit)}</td><td>${money(l.credit)}</td><td><b>${money(running)}</b></td></tr>`];
+    if(its.length){
+      const h=ledgerPurHdr[l.reference_id];
+      const cell='border:1px solid #e5eaf1;padding:3px 7px;text-align:right';
+      const irows=its.map(it=>`<tr><td style="${cell}">${esc(it.product_code||'')}</td><td style="${cell}">${esc(it.product_name||'')}</td><td style="${cell}">${money(it.qty)}</td><td style="${cell}">${money(it.unit_cost)}</td><td style="${cell}">${money(it.line_total)}</td></tr>`).join('');
+      const tot=h?`إجمالي: <b>${money(h.total)}</b> · مدفوع: <b>${money(h.paid_amount)}</b> · متبقٍّ: <b>${money(Number(h.total||0)-Number(h.paid_amount||0))}</b>`:'';
+      const th='background:#e2e8f0;border:1px solid #e5eaf1;padding:4px 7px;text-align:right';
+      g.push(`<tr><td colspan="7" style="padding:4px 10px 12px 26px;background:#f8fafc"><div class="mini" style="font-weight:700;margin:5px 0;color:#475569">أصناف الفاتورة${tot?' — '+tot:''}</div><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="${th}">الكود</th><th style="${th}">الصنف</th><th style="${th}">الكمية</th><th style="${th}">التكلفة</th><th style="${th}">الإجمالي</th></tr></thead><tbody>${irows}</tbody></table></td></tr>`);
+    }
+    groups.push(g);
+  });
+  const rendered = groups.reverse().map(g=>g.join('')).join('');
   const bal = branchRows.reduce((a,l)=>a+Number(l.credit||0)-Number(l.debit||0),0);   /* رصيد الفرع الكلّي (كل السجل) */
   q('ledgerBalance').textContent=money(bal); q('ledgerStatus').innerHTML=badgeStatus(bal);
   const ssEl=q('ledgerStmtSummary');
