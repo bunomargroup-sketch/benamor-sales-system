@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261223-1915';
+const APP_BUILD='b20261226-1341';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -6800,7 +6800,7 @@ function renderSales(){
      (لا المرتجعات) بترتيب القائمة المعروضة نفسه — الأحدث أولاً */
   window.__salesListSaleIds=entries.slice(0,salesListLimit).filter(e=>e.kind==='sale').map(e=>e.sl.id);
   /* شريط الإجماليات تحت القائمة — (20261025) بوابتان لا واحدة:
-     • البطاقات ١–٤ (إجمالي الفواتير · الإرجاع · الصافي · ديون الزبائن المعروضة)
+     • البطاقات ١–٥ (إجمالي الفواتير · الإرجاع · الصافي بعد الإرجاع · ديون الزبائن المعروضة · الصافي بدون ديون)
        لكل الأدوار — البائع يرى أرقام ما هو معروض أمامه بفلتره.
      • البطاقة ٥ (إجمالي هامش الفواتير) لأدوار الهامش وحدها: مدير · مبرمج · محاسب.
        كانت البطاقات كلها خلف isManager() فحُرم المحاسب من الهامش، وهو مطلوب له. */
@@ -6815,6 +6815,7 @@ function renderSales(){
       ${chip(`↩️ إجمالي فواتير الإرجاع (${rets.length})`,'− '+money(retSum)+' '+cur,true)}
       ${chip('📊 الصافي بعد الإرجاع',money(gross-retSum)+' '+cur)}
       ${chip('🧾 ديون الزبائن (المعروضة)',money(totalDue)+' '+cur,Number(totalDue)>0)}
+      ${chip('✅ الصافي بدون ديون',money((gross-retSum)-totalDue)+' '+cur,((gross-retSum)-totalDue)<0)}
       ${showM?chip('💹 إجمالي هامش الفواتير',money(totalMargin)+' '+cur,Number(totalMargin)<0):''}
     </div><div class="mini" style="margin-top:4px">${showM?'القيم تنعكس فورياً مع كل فلتر أعلاه — وتظهر تفاصيل الهامش لهذا الدور (مدير · مبرمج · محاسب)':'الأرقام تتبع الفلاتر أعلاه وتتغيّر مع كل تعديل عليها'}</div>`;
   }
