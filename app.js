@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261227-1907';
+const APP_BUILD='b20261228-0314';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -14496,6 +14496,11 @@ function getDailyCashData(opts={}){
   };
   const salesPay=dailyCashEmpty(), expensesPay=dailyCashEmpty(), customerPay=dailyCashEmpty(), supplierPay=dailyCashEmpty(), refundsPay=dailyCashEmpty();
   Object.values(salesById).forEach(sl=>{
+    /* (إصلاح 2026-12-28) فاتورة استبدال/إرجاع (إجماليها سالب) لا تُضاف إلى «مبيعات — كاش».
+       المنظومة تسجّل لها سطر دفع موجب في pos_sale_payments (مرآة post_sale_transaction) يقابله
+       حركة customer_refund خارجة؛ لو أُضيف السطر الموجب كمدخول بيع ألغى حركة الاسترداد الخارجة
+       فاختفى خروج النقد من الدرج وتضخّم «الباقي كاش». أثرها النقدي محسوب مرة واحدة في «المرتجعات/الاسترداد». */
+    if(Number(sl.total||0)<0) return;
     const allRows=salePayments.filter(p=>p.sale_id===sl.id);
     const rows=allRows.filter(p=>d10(p.payment_date)===d10(sl.sale_date));
     if(allRows.length) rows.forEach(p=>dailyCashAdd(salesPay,p.payment_method,p.amount));
@@ -14536,7 +14541,7 @@ function getDailyCashData(opts={}){
   if(isRange){
     const dm={};
     const ed=dt=>{ if(!dt) return null; const dd=String(dt).slice(0,10); if(!inR(dd)) return null; if(!dm[dd]) dm[dd]={date:dd,invoiceCount:0,salesTotal:0,cashIn:0,cashOut:0}; return dm[dd]; };
-    daySalesArr.forEach(s=>{ const D=ed(s.sale_date); if(!D)return; D.invoiceCount++; D.salesTotal+=Number(s.total||0); const allRows=salePayments.filter(p=>p.sale_id===s.id); let cin=0; if(allRows.length) allRows.forEach(p=>{if(p.payment_method==='cash'&&d10(p.payment_date)===d10(s.sale_date))cin+=Number(p.amount||0);}); else if(Number(s.paid_amount||0)>0&&s.payment_method==='cash') cin+=Math.abs(Number(s.paid_amount||0)); D.cashIn+=cin; });
+    daySalesArr.forEach(s=>{ const D=ed(s.sale_date); if(!D)return; D.invoiceCount++; D.salesTotal+=Number(s.total||0); if(Number(s.total||0)<0) return; /* (إصلاح 2026-12-28) فاتورة سالبة (استبدال/إرجاع): عُدّت في العدد والصافي، لكن لا تُضيف نقدًا داخلاً — أثرها في الكاش الخارج */ const allRows=salePayments.filter(p=>p.sale_id===s.id); let cin=0; if(allRows.length) allRows.forEach(p=>{if(p.payment_method==='cash'&&d10(p.payment_date)===d10(s.sale_date))cin+=Number(p.amount||0);}); else if(Number(s.paid_amount||0)>0&&s.payment_method==='cash') cin+=Math.abs(Number(s.paid_amount||0)); D.cashIn+=cin; });
     dayExpenses.forEach(e=>{ const D=ed(e.expense_date); if(!D)return; if(dailyCashMethodFromAccount(e.account_id)==='cash') D.cashOut+=Number(e.amount||0); });
     financeMovements.filter(m=>inR(m.movement_date)).forEach(m=>{ if(branch&&financeMovementBranchId(m)!==branch)return; if(dailyCashMethodFromAccount(m.account_id)!=='cash')return; const D=ed(m.movement_date); if(!D)return; if(m.movement_type==='customer_payment'&&m.direction==='in')D.cashIn+=Number(m.amount||0); /* تحصيل فاتورة بيوم غير يومها — يُعدّ في صف يوم قبضه حتى لو كانت فاتورته داخل الفترة */ if(isSaleCollectionMove(m))D.cashIn+=Number(m.amount||0); if((m.movement_type==='supplier_payment'&&m.direction==='out')||(m.movement_type==='customer_refund'&&m.direction==='out')||(m.movement_type==='cash_shortage'&&m.direction==='out'))D.cashOut+=Number(m.amount||0); if(m.movement_type==='cash_surplus'&&m.direction==='in')D.cashIn+=Number(m.amount||0); });
     days=Object.values(dm).sort((a,b)=>a.date<b.date?-1:1);
