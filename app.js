@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261227-1855';
+const APP_BUILD='b20261227-1902';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -59,7 +59,7 @@ let currentReport="overview";
 let productSortKey=null, productSortDir='desc';
 let stockSortIndex=8, stockSortDir='desc';
 let pickerSelectedIndex=0;
-let pickerSortIndex=5, pickerSortDir='desc';
+let pickerSortIndex=7, pickerSortDir='desc', pickerSortExplicit=false;
 let productPickerTarget='sale';
 let editingProformaId=null;
 let editingFinanceAccountId=null;
@@ -4168,15 +4168,20 @@ function renderSaleProductPicker(){
     return (!cat||p.category===cat)&&(!brand||p.brand===brand)&&(!model||p.model===model)&&(!color||p.color===color)&&(!supplier||p.supplier_name===supplier)&&smartMatch(term, productSearchFields(p))
       &&extraLines.every(t=>smartMatch(t, productSearchFields(p)));
   });
-  const pickerCols=['code','name','brand','color','supplier_name','notes','available','retail_price','margin_value','margin_pct'];
+  /* يجب أن يطابق هذا الترتيب أعمدة رأس الجدول في index.html بالضبط:
+     الكود·الصنف·العلامة·الموديل·اللون·المورد·ملاحظات·المتوفر·السعر·الهامش·نسبة الهامش
+     (كان «الموديل» ساقطاً فينزاح كل عمود بعده ويُرتَّب العمود الخطأ). */
+  const pickerCols=['code','name','brand','model','color','supplier_name','description','available','retail_price','margin_value','margin_pct'];
   const key=pickerCols[pickerSortIndex]||'available';
   const loc=(productPickerTarget==='noInvoiceReturn'?(appUser?.branch_id||''):(productPickerTarget==='count'?q('stockCountLocation')?.value:(productPickerTarget==='proforma'?q('proformaLocation')?.value:(productPickerTarget==='purchase'?q('purchaseLocation')?.value:(productPickerTarget==='transfer'?q('transferFrom')?.value:(canSelectSaleBranch()?q('saleLocation')?.value:(appUser?.branch_id||q('saleLocation')?.value)))))))||'';
   const maps=pickerPerfMaps(loc);
   rows.sort((a,b)=>{const av=key==='available'?(maps.availableMap.get(String(a.code))||0):(key==='margin_value'?(maps.mvMap.get(String(a.code))||0):(key==='margin_pct'?(maps.mpMap.get(String(a.code))||0):(a[key]??''))); const bv=key==='available'?(maps.availableMap.get(String(b.code))||0):(key==='margin_value'?(maps.mvMap.get(String(b.code))||0):(key==='margin_pct'?(maps.mpMap.get(String(b.code))||0):(b[key]??''))); const na=parseFloat(av), nb=parseFloat(bv); const c=(!isNaN(na)&&!isNaN(nb))?na-nb:String(av).localeCompare(String(bv),'ar'); return pickerSortDir==='asc'?c:-c;});
   /* (20261208) ترتيب حسب درجة المطابقة عند وجود بحث: الأقرب للكلمة أولاً،
-     ثم ترتيب العمود المختار كفاصل (فرز مستقر). يشمل الكلمة الواحدة والمتعددة. */
+     ثم ترتيب العمود المختار كفاصل (فرز مستقر). يشمل الكلمة الواحدة والمتعددة.
+     لكن إذا اختار المستخدم ترتيباً صريحاً بنقر رأس العمود (pickerSortExplicit)
+     فترتيب العمود هو المعتمد حتى أثناء البحث — وإلا بدا أن «الترتيب لا يعمل». */
   const __tq=normText(term);
-  if(__tq){
+  if(__tq && !pickerSortExplicit){
     const relMap=new Map();
     for(const p of rows) relMap.set(p, pickerRelevance(p, __tq));
     rows.sort((a,b)=>(relMap.get(b)||0)-(relMap.get(a)||0));
@@ -15508,7 +15513,7 @@ function setupTableSorting(){
         const dir=th.dataset.dir==='asc'?'desc':'asc'; th.dataset.dir=dir;
         if(tbody.id==='productsBody'){productSortIndex=idx; productSortDir=dir; renderProducts(); return;}
         if(tbody.id==='stockBody'){stockSortIndex=idx; stockSortDir=dir; renderStock(); return;}
-        if(tbody.id==='salePickerBody'){pickerSortIndex=idx; pickerSortDir=dir; renderSaleProductPicker(); return;}
+        if(tbody.id==='salePickerBody'){pickerSortIndex=idx; pickerSortDir=dir; pickerSortExplicit=true; renderSaleProductPicker(); return;}
         /* كان يعيد ترتيب صفوف DOM بلا حالة: أول إعادة رسم (الضغط على سطر
            يستدعي renderSales مثلاً) تمحو الترتيب وتعيد الأصلي.
            الآن تُحفظ الحالة ويُعاد التطبيق تلقائياً عند تغيّر صفوف الجدول. */
@@ -16344,6 +16349,7 @@ function openStockCountPicker(presetTerm=''){
 }
 /* (1960) عنوان/تلميح موحد لنافذة المنتجات حسب الهدف — يمنع بقاء عنوان «البيع» عند فتحها للجرد وغيره */
 function setProductPickerTitle(mode){
+  pickerSortExplicit=false;   /* فتح جديد: يعود ترتيب البحث بالأقرب أولاً حتى ينقر المستخدم رأس عمود */
   const t={sale:['قائمة المنتجات للبيع','اختصار الفتح: F3 — ابحث بالفلاتر ثم اختر الكمية واضغط إضافة'],
            count:['قائمة المنتجات للجرد','F3 — نفس البحث والفلاتر كما في البيع: اختر ثم «إضافة للجرد» (أو Enter على الصف المحدد). النافذة تفتح حتى تُغلقها لإضافة عدة أصناف'],
            proforma:['قائمة المنتجات للفاتورة المبدئية','F3 — ابحث بالفلاتر ثم اختر الكمية واضغط إضافة'],
