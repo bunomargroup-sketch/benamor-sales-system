@@ -1560,3 +1560,45 @@ img{max-width:100%;height:auto}
   #finance .sal-filters select{max-width:none}
   #finance .sal-filters #salaryListSearch{flex-basis:100%;max-width:none}
 }
+
+/* ═══ صور المنتجات: شريط الرفع + عرض المربعات + معرض المشاهدة (20261227) ═══ */
+/* شريط الصور داخل نموذج المنتج */
+.prodimg-strip{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.prodimg-thumb{position:relative;width:96px;height:96px;border-radius:12px;overflow:hidden;border:2px solid var(--border);background:var(--accent-soft,#f1f5f9);flex:0 0 auto}
+.prodimg-thumb.is-main{border-color:var(--blue);box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 35%,transparent)}
+.prodimg-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.prodimg-badge{position:absolute;inset-inline-start:4px;top:4px;background:var(--blue);color:#fff;font-size:10px;font-weight:700;border-radius:7px;padding:2px 7px}
+.prodimg-del,.prodimg-main{position:absolute;top:4px;width:24px;height:24px;border:0;border-radius:50%;cursor:pointer;font-size:12px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.prodimg-del{inset-inline-end:4px;background:rgba(220,38,38,.92);color:#fff}
+.prodimg-main{inset-inline-end:32px;background:rgba(255,255,255,.92);color:#b45309}
+.prodimg-add{width:96px;height:96px;border-radius:12px;border:2px dashed var(--border);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;color:var(--muted,#64748b);background:var(--accent-soft,#f8fafc);flex:0 0 auto}
+.prodimg-add:hover{border-color:var(--blue);color:var(--blue)}
+.prodimg-add .plus{font-size:26px;font-weight:700;line-height:1}
+
+/* عرض المنتجات كمربعات */
+.products-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px;padding:6px 2px 10px;overflow:auto}
+.pcard{border:2px solid var(--border);border-radius:16px;overflow:hidden;background:var(--card,#fff);cursor:pointer;transition:.12s;display:flex;flex-direction:column}
+.pcard:hover{border-color:var(--blue);box-shadow:0 6px 20px rgba(2,6,23,.12);transform:translateY(-2px)}
+.pcard.selected{border-color:var(--blue);box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 40%,transparent)}
+.pcard-img{position:relative;width:100%;aspect-ratio:1/1;background:var(--accent-soft,#f1f5f9);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.pcard-img img{width:100%;height:100%;object-fit:cover;display:block}
+.pcard-img .pcard-ph{display:none;font-size:46px;opacity:.35}
+.pcard-img.noimg .pcard-ph{display:block}
+.pcard-body{padding:8px 10px 10px;display:flex;flex-direction:column;gap:3px}
+.pcard-name{font-weight:700;font-size:13.5px;line-height:1.35;max-height:2.7em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.pcard-code{font-size:11.5px;color:var(--muted,#64748b);font-weight:700}
+.pcard-bm{color:var(--muted,#64748b);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcard-foot{display:flex;align-items:center;justify-content:space-between;margin-top:4px;gap:6px}
+.pcard-price{color:var(--blue);font-size:14px}
+.pcard-stock{font-size:11.5px;font-weight:700;color:var(--muted,#64748b);background:var(--accent-soft,#f1f5f9);border-radius:8px;padding:2px 7px;white-space:nowrap}
+
+/* معرض الصور داخل نافذة المشاهدة */
+.pv-gallery{margin-bottom:14px}
+.pv-gallery-main{width:100%;max-height:360px;border-radius:14px;overflow:hidden;background:var(--accent-soft,#f1f5f9);display:flex;align-items:center;justify-content:center;border:1px solid var(--border)}
+.pv-gallery-main img{max-width:100%;max-height:360px;object-fit:contain;display:block}
+.pv-gallery-strip{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.pv-gallery-strip img{width:64px;height:64px;object-fit:cover;border-radius:10px;border:2px solid var(--border);cursor:pointer}
+.pv-gallery-strip img.active{border-color:var(--blue)}
+@media(max-width:700px){
+  .products-grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+}

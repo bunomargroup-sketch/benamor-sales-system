@@ -23,7 +23,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="app.css?v=20261226-2136">
+<link rel="stylesheet" href="app.css?v=20261227-1737">
 </head>
 <body class="auth-locked">
   <header>
@@ -163,6 +163,7 @@
             <button class="btn secondary hidden" type="button" id="productSortResetBtn" onclick="clearProductSort()" title="إرجاع الترتيب إلى الافتراضي: آخر حركة أولاً">↺ ترتيب افتراضي</button>
             <button class="btn secondary" onclick="loadAll()">تحديث</button>
             <button class="btn secondary" type="button" onclick="resetTableColumns('products')" title="إعادة أعمدة الجدول إلى العرض الافتراضي">↔ الأعمدة</button>
+            <button class="btn secondary" type="button" id="productViewToggle" onclick="toggleProductViewMode()" title="عرض المنتجات كمربعات بالصور">▦ مربعات</button>
           </div>
           <!-- [3] شريط الإجراءات — يظهر عند تحديد صف -->
           <div class="row sticky-actions hidden" id="productActionBar" style="margin-bottom:6px;gap:6px;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--blue) 10%,transparent)">
@@ -185,6 +186,8 @@
                   <tbody id="productsBody"></tbody>
                 </table>
               </div>
+              <!-- عرض المربعات (خيار إضافي) — يُملأ من renderProductCards -->
+              <div id="productsGrid" class="products-grid" style="display:none"></div>
               <!-- (0170) شريط أسفل قائمة المنتجات: العدد المعروض + حجم الدفعة + زر المزيد.
                    قبله كان العرض مقصوصاً على 100 صف بلا أي طريق لرؤية الباقي. -->
               <div class="product-bottom-bar" id="productMoreBar">
@@ -314,6 +317,10 @@
             <div><label>سعر الجملة</label><input id="productWholesalePrice" type="text" inputmode="decimal" value="0"></div>
             <div id="productMarginLine" style="grid-column:1/-1;display:none;font-size:12.5px;font-weight:700;padding:2px 1px"></div>
             <div style="grid-column:1/-1"><label>📝 ملاحظة على المنتج</label><input id="productNotes" placeholder="اختياري — تظهر في قائمة المنتجات ونافذة F3 وعند فتح المنتج: مثلاً موقع الرفّ، بدائل، بلد المنشأ…"></div>
+            <div style="grid-column:1/-1">
+              <label>🖼 صور المنتج <span class="mini" id="productImagesInfo" style="font-weight:600;color:var(--muted,#64748b)"></span></label>
+              <div id="productImagesStrip" class="prodimg-strip"></div>
+            </div>
             <div class="row" style="grid-column:1/-1"><button class="btn" id="productSubmitBtn" type="submit">حفظ المنتج</button><button class="btn secondary" type="button" onclick="resetProductForm()">تفريغ</button></div>
           </form>
           <p class="mini">يمكنك إضافة التصنيف عند إنشاء المنتج. إذا كتبت كود منتج موجود سيتم تعديل بياناته.</p>
@@ -2215,6 +2222,6 @@ window.BarcodeCam = {
 
 </script>
 <!-- BCAM:END -->
-<script src="app.js?v=20261226-2136"></script>
+<script src="app.js?v=20261227-1737"></script>
 </body>
 </html>
