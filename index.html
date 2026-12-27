@@ -23,7 +23,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="app.css?v=20261227-1737">
+<link rel="stylesheet" href="app.css?v=20261227-1855">
 </head>
 <body class="auth-locked">
   <header>
@@ -159,6 +159,28 @@
             <select id="productSupplierFilter" onchange="renderProducts()"></select>
             <button class="btn secondary" type="button" onclick="clearProductFilters()">مسح الفلاتر</button>
             <button class="btn secondary" type="button" onclick="printProductsList()" title="طباعة كل المنتجات المطابقة للفلاتر الحالية PDF — لا المعروض على الشاشة فقط">🖨 طباعة القائمة / PDF</button>
+            <!-- فرز القائمة — يعمل في عرض الجدول وعرض المربعات معاً -->
+            <select id="productSortSelect" onchange="applyProductSortSelect(this.value)" title="ترتيب المنتجات">
+              <option value="">↕ الترتيب: آخر حركة (افتراضي)</option>
+              <optgroup label="السعر">
+                <option value="retail:desc">السعر: الأعلى ← الأقل</option>
+                <option value="retail:asc">السعر: الأقل ← الأعلى</option>
+              </optgroup>
+              <optgroup label="الكمية الإجمالية (كل الفروع)">
+                <option value="total:desc">الإجمالي: الأكثر ← الأقل</option>
+                <option value="total:asc">الإجمالي: الأقل ← الأكثر</option>
+              </optgroup>
+              <optgroup label="الكمية حسب الفرع">
+                <option value="s11:desc">فرع 11 يونيو: الأكثر</option>
+                <option value="ssr:desc">فرع السراج: الأكثر</option>
+                <option value="sjz:desc">مخزن جنزور: الأكثر</option>
+              </optgroup>
+              <optgroup label="أخرى">
+                <option value="name:asc">الاسم: أ ← ي</option>
+                <option value="cost:desc">التكلفة: الأعلى</option>
+                <option value="margin:desc">الربح: الأعلى</option>
+              </optgroup>
+            </select>
             <!-- (0157) إرجاع القائمة إلى ترتيبها الافتراضي (آخر حركة أولاً) -->
             <button class="btn secondary hidden" type="button" id="productSortResetBtn" onclick="clearProductSort()" title="إرجاع الترتيب إلى الافتراضي: آخر حركة أولاً">↺ ترتيب افتراضي</button>
             <button class="btn secondary" onclick="loadAll()">تحديث</button>
@@ -2222,6 +2244,6 @@ window.BarcodeCam = {
 
 </script>
 <!-- BCAM:END -->
-<script src="app.js?v=20261227-1737"></script>
+<script src="app.js?v=20261227-1855"></script>
 </body>
 </html>

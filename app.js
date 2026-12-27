@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261227-1737';
+const APP_BUILD='b20261227-1855';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -3582,6 +3582,27 @@ function applyProductSortClick(colId){
   if(sc) sc.scrollTop=top;
   toast(`ترتيب: ${productSortLabel(productSortKey)} ${productSortDir==='asc'?'تصاعدي ▲':'تنازلي ▼'} — انقر ثانيةً للعكس`,'info');
 }
+/* فرز من القائمة المنسدلة — يعمل في عرض الجدول وعرض المربعات معاً.
+   القيمة: "key:dir" (مثل retail:desc) أو "" للعودة إلى الافتراضي (آخر حركة). */
+function applyProductSortSelect(val){
+  const sc=document.querySelector('#products .product-table-scroll');
+  const top=sc?sc.scrollTop:0;
+  if(!val){ productSortKey=null; productSortDir='desc'; }
+  else{
+    const [k,d]=String(val).split(':');
+    if(PRODUCT_SORT_META[k]){ productSortKey=k; productSortDir=(d==='asc'?'asc':'desc'); }
+  }
+  renderProducts();
+  if(sc) sc.scrollTop=top;
+}
+/* يعكس الترتيب الحالي داخل القائمة المنسدلة (حتى لو جاء من نقر رأس العمود) */
+function syncProductSortSelect(){
+  const sel=q('productSortSelect'); if(!sel) return;
+  const want=productSortKey?`${productSortKey}:${productSortDir}`:'';
+  /* إن لم تكن التوليفة ضمن خيارات القائمة (عمود لا خيار له) نتركها فارغة بصرياً */
+  const has=[...sel.options].some(o=>o.value===want);
+  sel.value=has?want:'';
+}
 function markProductSortHeaders(){
   const ths=document.querySelectorAll('#products .product-table-wrap thead th');
   ths.forEach(th=>{
@@ -3672,6 +3693,7 @@ function renderProducts(){
     : `كل النتائج معروضة (${rows.length})`;
   const resetBtn=q('productSortResetBtn'); if(resetBtn) resetBtn.classList.toggle('hidden',!productSortKey);
   try{ markProductSortHeaders(); }catch(e){}
+  try{ syncProductSortSelect(); }catch(e){}
 }
 
 
