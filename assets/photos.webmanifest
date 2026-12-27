@@ -1,0 +1,17 @@
+{
+  "name": "صور المنتجات - مجموعة بن عمر",
+  "short_name": "صور المنتجات",
+  "description": "إضافة صور المنتجات بسرعة إلى منظومة بن عمر",
+  "start_url": "photos.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    { "src": "logo-benamor.jpeg", "sizes": "512x512", "type": "image/jpeg", "purpose": "any" },
+    { "src": "logo-benamor.jpeg", "sizes": "192x192", "type": "image/jpeg", "purpose": "any maskable" }
+  ]
+}

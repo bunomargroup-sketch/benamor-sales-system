@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="photos.webmanifest">
+<link rel="apple-touch-icon" href="logo-benamor.jpeg">
+<title>صور المنتجات - بن عمر</title>
+<style>
+  :root{ --bg:#0f172a; --card:#1e293b; --card2:#0b1220; --border:#334155; --txt:#e2e8f0; --muted:#94a3b8;
+         --blue:#38bdf8; --good:#22c55e; --warn:#f59e0b; --bad:#ef4444; --accent:#6366f1; }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; height:100%; }
+  body{ font-family:"Cairo","Segoe UI",system-ui,Tahoma,Arial,sans-serif; background:var(--bg); color:var(--txt);
+        min-height:100vh; min-height:100dvh; font-size:15px; }
+  .hidden{ display:none !important; }
+  .screen{ padding:12px; max-width:760px; margin:0 auto; padding-bottom:40px; }
+  h1{ font-size:17px; margin:0; } h2{ font-size:15px; margin:0 0 8px; }
+  .muted{ color:var(--muted); font-size:12px; } .ltr{ direction:ltr; }
+  input,button,select{ font-family:inherit; font-size:15px; }
+  input,select{ width:100%; padding:12px; border-radius:11px; border:1px solid var(--border); background:var(--card2); color:var(--txt); }
+  input:focus,select:focus{ outline:2px solid var(--blue); outline-offset:0; }
+  label{ display:block; font-size:12px; color:var(--muted); margin:10px 0 5px; }
+  button{ border:0; border-radius:11px; padding:13px; font-weight:800; cursor:pointer; background:var(--blue); color:#06283d; }
+  button:disabled{ opacity:.5; }
+  button.sec{ background:transparent; color:var(--txt); border:1px solid var(--border); font-weight:700; }
+  button.warnbtn{ background:var(--warn); color:#3a2500; } button.badbtn{ background:var(--bad); color:#fff; }
+  button.goodbtn{ background:var(--good); color:#053016; }
+  .card{ background:var(--card); border:1px solid var(--border); border-radius:14px; padding:13px; margin-bottom:12px; }
+  .row{ display:flex; gap:9px; align-items:center; }
+  .grow{ flex:1; }
+  .topbar{ position:sticky; top:0; z-index:5; background:var(--bg); display:flex; justify-content:space-between; align-items:center;
+           padding:10px 12px; border-bottom:1px solid var(--border); gap:8px; }
+  .topbar .who{ font-size:12px; color:var(--muted); line-height:1.3; }
+  .spin{ text-align:center; color:var(--muted); padding:24px; }
+  .err{ color:var(--bad); font-size:14px; line-height:1.7; }
+  /* search results */
+  .res{ padding:10px 6px; border-bottom:1px solid var(--border); display:flex; gap:11px; align-items:center; cursor:pointer; }
+  .res:active{ background:var(--card2); }
+  .res .nm{ font-size:15px; font-weight:700; } .res .meta{ font-size:11px; color:var(--muted); direction:ltr; text-align:right; }
+  .res .bm{ font-size:12px; color:var(--txt); font-weight:600; margin-top:1px; } .res .bm .lbl{ color:var(--muted); font-weight:400; }
+  .res .thumb{ width:52px; height:52px; border-radius:10px; object-fit:cover; background:var(--card2); border:1px solid var(--border); flex:none; }
+  .res .thumb.ph{ display:flex; align-items:center; justify-content:center; font-size:22px; color:var(--muted); }
+  .tag{ display:inline-block; font-size:10px; font-weight:800; padding:2px 7px; border-radius:999px; margin-top:3px; }
+  .tag.has{ background:rgba(34,197,94,.15); color:var(--good); } .tag.no{ background:rgba(148,163,184,.15); color:var(--muted); }
+  /* image slots */
+  .slots{ display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:10px; margin-top:10px; }
+  .slot{ position:relative; border:1px solid var(--border); border-radius:12px; overflow:hidden; background:var(--card2); aspect-ratio:1/1; }
+  .slot img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .slot .badge{ position:absolute; top:6px; inset-inline-start:6px; background:var(--good); color:#053016; font-size:10px; font-weight:800; padding:3px 8px; border-radius:999px; }
+  .slot .newbadge{ position:absolute; bottom:6px; inset-inline-start:6px; background:var(--accent); color:#fff; font-size:10px; font-weight:800; padding:3px 8px; border-radius:999px; }
+  .slot .acts{ position:absolute; top:6px; inset-inline-end:6px; display:flex; gap:5px; }
+  .slot .acts button{ width:30px; height:30px; padding:0; border-radius:8px; font-size:15px; background:rgba(2,6,23,.72); color:#fff; border:1px solid rgba(255,255,255,.18); }
+  .slot .acts button.del{ color:#fecaca; }
+  .adder{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; border:2px dashed var(--border); border-radius:12px; aspect-ratio:1/1; color:var(--muted); background:transparent; font-weight:700; }
+  .adder .big{ font-size:30px; }
+  .bigbtn{ width:100%; padding:16px; font-size:17px; }
+  .toast{ position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#111827; color:#fff; border:1px solid var(--border);
+          padding:11px 16px; border-radius:12px; font-size:14px; z-index:50; max-width:90%; text-align:center; box-shadow:0 8px 24px rgba(0,0,0,.4); }
+  .toast.ok{ border-color:var(--good); } .toast.warn{ border-color:var(--warn); } .toast.err{ border-color:var(--bad); }
+  .busyveil{ position:fixed; inset:0; background:rgba(2,6,23,.7); z-index:60; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px; color:#fff; font-weight:700; }
+  .lds{ width:46px; height:46px; border:5px solid rgba(255,255,255,.25); border-top-color:var(--blue); border-radius:50%; animation:sp 1s linear infinite; }
+  @keyframes sp{ to{ transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<!-- ═══════ LOGIN ═══════ -->
+<div id="loginScreen" class="screen">
+  <div style="text-align:center;margin:18px 0 10px">
+    <img src="logo-benamor.jpeg" alt="" style="width:76px;height:76px;border-radius:18px;object-fit:cover">
+    <h1 style="margin-top:10px">صور المنتجات — مجموعة بن عمر</h1>
+    <div class="muted">أضف صور المنتجات بسرعة إلى المنظومة</div>
+  </div>
+  <div class="card">
+    <label>الفرع <span class="muted">(للتعريف فقط — اختياري)</span></label>
+    <select id="loginBranch"><option value="">— بدون —</option></select>
+    <label>المعرّف</label>
+    <input id="loginId" autocomplete="username" inputmode="text" placeholder="اسم المستخدم">
+    <label>الكود</label>
+    <input id="loginCode" type="password" autocomplete="current-password" placeholder="الكود السري">
+    <button id="loginBtn" style="width:100%;margin-top:14px">دخول</button>
+    <div id="loginMsg" class="muted" style="margin-top:10px;line-height:1.6"></div>
+  </div>
+  <div class="muted" style="text-align:center">نسخة <span id="verLabel"></span></div>
+</div>
+
+<!-- ═══════ SEARCH ═══════ -->
+<div id="searchScreen" class="hidden">
+  <div class="topbar">
+    <div class="who"><b id="whoName"></b><br><span id="whoBranch"></span></div>
+    <div class="row" style="gap:6px">
+      <button class="sec" style="width:auto;padding:9px 12px" onclick="reloadData()">🔄</button>
+      <button class="sec" style="width:auto;padding:9px 12px" onclick="doLogout()">خروج</button>
+    </div>
+  </div>
+  <div class="screen">
+    <div class="card">
+      <h2>ابحث عن المنتج</h2>
+      <input id="searchInput" placeholder="بالكود أو الاسم أو العلامة أو الموديل أو الباركود" oninput="runSearch()" autocomplete="off">
+      <div class="muted" style="margin-top:7px" id="searchHint"></div>
+    </div>
+    <div id="searchResults" class="card"></div>
+  </div>
+</div>
+
+<!-- ═══════ PRODUCT IMAGES EDITOR ═══════ -->
+<div id="editScreen" class="hidden">
+  <div class="topbar">
+    <button class="sec" style="width:auto;padding:9px 14px" onclick="backToSearch()">‹ رجوع</button>
+    <h1 style="font-size:15px">صور المنتج</h1>
+    <span style="width:46px"></span>
+  </div>
+  <div class="screen">
+    <div class="card">
+      <div style="font-size:18px;font-weight:800" id="edName"></div>
+      <div class="muted ltr" id="edMeta" style="margin-top:4px"></div>
+
+      <div class="slots" id="edSlots"></div>
+      <div class="muted" id="edInfo" style="margin-top:10px"></div>
+
+      <!-- hidden file inputs -->
+      <input id="fileCam" type="file" accept="image/*" capture="environment" style="display:none" multiple onchange="onFiles(this.files);this.value='';">
+      <input id="fileLib" type="file" accept="image/*" style="display:none" multiple onchange="onFiles(this.files);this.value='';">
+
+      <div class="row" style="gap:9px;margin-top:14px" id="edAddRow">
+        <button class="goodbtn grow" onclick="q('fileCam').click()">📷 التقط صورة</button>
+        <button class="sec grow" onclick="q('fileLib').click()">🖼 من المعرض</button>
+      </div>
+
+      <button class="bigbtn" id="saveBtn" style="margin-top:14px" onclick="saveImages()">💾 حفظ الصور</button>
+      <button class="sec bigbtn" style="margin-top:10px" onclick="backToSearch()">منتج آخر</button>
+    </div>
+    <div class="muted" style="text-align:center;line-height:1.7">
+      تُضغط الصور تلقائيًا قبل الرفع (الحجم الأقصى ≈ <span id="capLabel"></span>).<br>
+      الصورة الأولى هي الرئيسية — استعمل ⭐ لجعل أي صورة رئيسية.
+    </div>
+  </div>
+</div>
+
+<div id="busyVeil" class="busyveil hidden"><div class="lds"></div><div id="busyText">جارٍ الحفظ…</div></div>
+
+<script>
+/* ════════════════ إعداد ════════════════ */
+const SUPABASE_URL="https://kkqbkumobeimwuscxztu.supabase.co";
+const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0";
+const APP_VER="1.0 (20261227)";
+const BUCKET="product-images";
+const IMG_BASE=SUPABASE_URL+'/storage/v1/object/public/'+BUCKET+'/';
+const MAX_IMAGES=4;
+const MAX_SIDE=1280;      /* أطول ضلع للصورة الكاملة */
+const TARGET_KB=300;      /* الحجم الأقصى المستهدف للصورة الكاملة */
+const THUMB_SIDE=400, THUMB_KB=45;
+document.getElementById('verLabel').textContent=APP_VER;
+document.getElementById('capLabel').textContent=TARGET_KB+' ك.ب';
+
+/* ════════════════ حالة ════════════════ */
+let session={ id:localStorage.getItem('bp_id')||'', code:localStorage.getItem('bp_code')||'',
+              token:localStorage.getItem('bp_token')||'', exp:Number(localStorage.getItem('bp_exp')||0),
+              uid:localStorage.getItem('bp_uid')||'', branchId:localStorage.getItem('bp_branch')||'',
+              branchName:localStorage.getItem('bp_branchname')||'' };
+let locations=[], products=[], imgMap={};   /* imgMap: code -> {image_paths:[],thumbnail_paths:[]} */
+let busy=false, current=null;                 /* current = product being edited */
+let formImgs=[];   /* [{kind:'existing',image_path,thumb_path} | {kind:'new',file,previewUrl}] */
+let origSig='';    /* توقيع الحالة الأصلية لكشف التغيير */
+
+/* ════════════════ أدوات ════════════════ */
+const q=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(msg,kind='ok',ms=2600){ const t=document.createElement('div'); t.className='toast '+kind; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),ms); }
+function show(id){ ['loginScreen','searchScreen','editScreen'].forEach(s=>q(s).classList.toggle('hidden',s!==id)); window.scrollTo(0,0); }
+function showBusy(on,txt){ q('busyText').textContent=txt||'جارٍ الحفظ…'; q('busyVeil').classList.toggle('hidden',!on); }
+function staffEmail(id){ return String(id||'').trim().toLowerCase()+'@bag.com'; }
+function imgEncode(p){ return String(p).split('/').map(encodeURIComponent).join('/'); }
+function imgUrl(p){ if(!p) return ''; const s=String(p); if(/^(https?:|data:|assets\/)/.test(s)) return s; return IMG_BASE+imgEncode(s); }
+
+/* ════════════════ مصادقة + REST ════════════════ */
+async function authSignIn(id,code){
+  const r=await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`,{method:'POST',
+    headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({email:staffEmail(id),password:code})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.access_token) throw new Error(j.error_description||j.msg||j.message||'فشل الدخول');
+  session.token=j.access_token; session.uid=j.user?.id||''; session.exp=Math.floor(Date.now()/1000)+Number(j.expires_in||3600);
+  localStorage.setItem('bp_token',session.token); localStorage.setItem('bp_exp',String(session.exp)); localStorage.setItem('bp_uid',session.uid);
+  return j.user;
+}
+async function ensureToken(){
+  if(session.token && session.exp-60>Math.floor(Date.now()/1000)) return session.token;
+  if(session.id && session.code){ await authSignIn(session.id,session.code); return session.token; }
+  throw new Error('انتهت الجلسة — سجّل الدخول من جديد');
+}
+async function rest(path,opts={},retry=true){
+  await ensureToken();
+  const headers={apikey:SUPABASE_KEY,Authorization:'Bearer '+session.token,'Content-Type':'application/json',...(opts.headers||{})};
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/${path}`,{...opts,headers});
+  if(r.status===401 && retry){ session.token=''; session.exp=0; return rest(path,opts,false); }
+  const txt=await r.text(); const data=txt?JSON.parse(txt):null;
+  if(!r.ok) throw new Error((data&&(data.message||data.hint))||txt||('HTTP '+r.status));
+  return data;
+}
+async function restAll(table,select,extra=''){
+  let out=[],off=0,page=1000;
+  for(let i=0;i<60;i++){
+    const rows=await rest(`${table}?select=${select}${extra}&limit=${page}&offset=${off}`);
+    if(!rows||!rows.length) break; out=out.concat(rows); if(rows.length<page) break; off+=page;
+  }
+  return out;
+}
+
+/* ════════════════ الفروع + الدخول ════════════════ */
+async function loadBranches(){
+  try{
+    const r=await fetch(`${SUPABASE_URL}/rest/v1/pos_locations?select=id,name&order=name.asc`,
+      {headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY}});
+    const rows=await r.json().catch(()=>[]);
+    if(Array.isArray(rows)&&rows.length){
+      locations=rows;
+      q('loginBranch').innerHTML='<option value="">— بدون —</option>'+rows.map(l=>`<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('');
+      if(session.branchId) q('loginBranch').value=session.branchId;
+    }
+  }catch(e){ /* الفرع اختياري — لا نوقف الدخول */ }
+}
+async function doLogin(){
+  if(busy) return;
+  const id=q('loginId').value.trim().toLowerCase(), code=q('loginCode').value.trim(), br=q('loginBranch').value;
+  if(id.length<2||code.length<3){ q('loginMsg').innerHTML='<span class="err">اكتب المعرّف والكود.</span>'; return; }
+  busy=true; q('loginBtn').disabled=true; q('loginMsg').textContent='جارٍ الدخول…';
+  try{
+    await authSignIn(id,code);
+    const loc=locations.find(l=>String(l.id)===String(br));
+    session.id=id; session.code=code; session.branchId=br; session.branchName=loc?.name||'';
+    localStorage.setItem('bp_id',id); localStorage.setItem('bp_code',code);
+    localStorage.setItem('bp_branch',br); localStorage.setItem('bp_branchname',session.branchName);
+    await enterApp();
+  }catch(e){ q('loginMsg').innerHTML='<span class="err">'+esc(e.message||'فشل الدخول')+'</span>'; }
+  finally{ busy=false; q('loginBtn').disabled=false; }
+}
+function doLogout(){
+  ['bp_token','bp_exp','bp_uid'].forEach(k=>localStorage.removeItem(k));
+  session.token=''; session.exp=0; show('loginScreen'); q('loginCode').value=session.code||'';
+}
+
+/* ════════════════ دخول التطبيق + تحميل البيانات ════════════════ */
+async function enterApp(){
+  q('whoName').textContent=session.id; q('whoBranch').textContent=session.branchName||'';
+  show('searchScreen'); q('searchInput').value=''; q('searchResults').innerHTML='';
+  await loadData(true);
+}
+let lastLoadError='';
+async function loadData(firstTime){
+  if(firstTime) toast('جارٍ تحميل المنتجات…','ok',1500);
+  lastLoadError='';
+  try{
+    const rows=await restAll('pos_products','code,name,brand,model,image_paths,thumbnail_paths','&order=code.asc');
+    products=(rows||[]).map(p=>({
+      code:p.code, name:p.name, brand:p.brand, model:p.model,
+      _hay:(String(p.code||'')+' '+String(p.name||'')+' '+String(p.brand||'')+' '+String(p.model||'')).toLowerCase()
+    }));
+    imgMap={};
+    (rows||[]).forEach(p=>{ const ip=p.image_paths||[], tp=p.thumbnail_paths||[]; imgMap[String(p.code)]={image_paths:ip.slice(),thumbnail_paths:tp.slice()}; });
+    toast('جاهز — '+products.length+' منتج','ok',1800);
+    q('searchHint').textContent=products.length+' منتج محمّل';
+  }catch(e){
+    lastLoadError=String(e&&e.message||e);
+    q('searchHint').innerHTML='<span class="err">تعذّر التحميل: '+esc(lastLoadError)+'</span>';
+    toast('تعذّر تحميل المنتجات','err',4000);
+  }
+}
+async function reloadData(){ q('searchResults').innerHTML='<div class="spin">جارٍ إعادة التحميل…</div>'; await loadData(false); runSearch(); }
+
+/* ════════════════ البحث ════════════════ */
+function entry(code){ return imgMap[String(code)]||{image_paths:[],thumbnail_paths:[]}; }
+function mainThumb(code){ const e=entry(code); const t=(e.thumbnail_paths&&e.thumbnail_paths[0])||(e.image_paths&&e.image_paths[0])||''; return t?imgUrl(t):''; }
+function imgCount(code){ const e=entry(code); return Math.max((e.image_paths||[]).length,(e.thumbnail_paths||[]).length); }
+function runSearch(){
+  const t=q('searchInput').value.trim().toLowerCase();
+  if(!t){ q('searchResults').innerHTML='<div class="spin">اكتب للبحث…</div>'; return; }
+  if(!products.length){ q('searchResults').innerHTML='<div class="spin">لا منتجات محمّلة.</div>'; return; }
+  const terms=t.split(/\s+/).filter(Boolean);
+  const hits=products.filter(p=>terms.every(w=>p._hay.includes(w))).slice(0,40);
+  if(!hits.length){ q('searchResults').innerHTML='<div class="spin">لا نتائج لـ «'+esc(t)+'»</div>'; return; }
+  q('searchResults').innerHTML=hits.map(p=>{
+    const n=imgCount(p.code), th=mainThumb(p.code);
+    let bm='';
+    if(p.brand) bm+='<span class="lbl">العلامة:</span> '+esc(p.brand);
+    if(p.model) bm+=(bm?' · ':'')+'<span class="lbl">الموديل:</span> '+esc(p.model);
+    const thumbHtml=th?`<img class="thumb" src="${esc(th)}" loading="lazy" onerror="this.classList.add('ph');this.removeAttribute('src');this.textContent='📦'">`:`<div class="thumb ph">📦</div>`;
+    return `<div class="res" onclick="openProduct('${esc(String(p.code).replace(/'/g,"\\'"))}')">
+      ${thumbHtml}
+      <div class="grow"><div class="nm">${esc(p.name||p.code)}</div>
+        ${bm?'<div class="bm">'+bm+'</div>':''}
+        <div class="meta">${esc(p.code)}</div>
+        <span class="tag ${n?'has':'no'}">${n?('✓ '+n+' صورة'):'بلا صورة'}</span></div>
+    </div>`;
+  }).join('');
+}
+function backToSearch(){ revokeNew(); current=null; formImgs=[]; show('searchScreen'); setTimeout(()=>q('searchInput').focus?.(),100); }
+
+/* ════════════════ محرّر الصور ════════════════ */
+function revokeNew(){ formImgs.forEach(it=>{ if(it.kind==='new'&&it.previewUrl) try{URL.revokeObjectURL(it.previewUrl);}catch(_e){} }); }
+function sigOf(list){ return list.map(it=>it.kind==='existing'?('E:'+it.image_path):('N:'+(it.file?.name||'')+':'+(it.file?.size||''))).join('|'); }
+function openProduct(code){
+  const p=products.find(x=>String(x.code)===String(code)); if(!p) return;
+  revokeNew();
+  current=p;
+  const e=entry(code);
+  formImgs=(e.image_paths||[]).map((ip,i)=>({kind:'existing',image_path:ip,thumb_path:(e.thumbnail_paths&&e.thumbnail_paths[i])||''}));
+  origSig=sigOf(formImgs);
+  q('edName').textContent=p.name||p.code;
+  q('edMeta').textContent=[p.code,p.brand,p.model].filter(Boolean).join(' · ');
+  renderSlots();
+  show('editScreen');
+}
+function renderSlots(){
+  const host=q('edSlots'); const n=formImgs.length;
+  let html=formImgs.map((it,i)=>{
+    const src=it.kind==='existing'?imgUrl(it.thumb_path||it.image_path):it.previewUrl;
+    const main=i===0?'<span class="badge">رئيسية</span>':'';
+    const newb=it.kind==='new'?'<span class="newbadge">جديدة</span>':'';
+    const star=i!==0?`<button title="اجعلها الرئيسية" onclick="makeMain(${i})">⭐</button>`:'';
+    return `<div class="slot"><img src="${esc(src)}" onerror="this.style.opacity=.25">
+      ${main}${newb}
+      <div class="acts">${star}<button class="del" title="حذف" onclick="removeImg(${i})">✕</button></div></div>`;
+  }).join('');
+  if(n<MAX_IMAGES) html+=`<button class="adder" onclick="q('fileCam').click()"><span class="big">＋</span><span>أضف صورة</span></button>`;
+  host.innerHTML=html;
+  q('edAddRow').style.display=n<MAX_IMAGES?'':'none';
+  q('edInfo').textContent=`${n} من ${MAX_IMAGES} — الصورة الأولى هي الرئيسية`;
+  const changed=sigOf(formImgs)!==origSig;
+  q('saveBtn').disabled=!changed;
+  q('saveBtn').textContent=changed?'💾 حفظ الصور':'✓ لا تغييرات';
+}
+function makeMain(i){ if(i<=0||i>=formImgs.length) return; const [x]=formImgs.splice(i,1); formImgs.unshift(x); renderSlots(); }
+function removeImg(i){ const it=formImgs[i]; if(it&&it.kind==='new'&&it.previewUrl) try{URL.revokeObjectURL(it.previewUrl);}catch(_e){} formImgs.splice(i,1); renderSlots(); }
+function onFiles(files){
+  const arr=[...(files||[])];
+  for(const f of arr){
+    if(formImgs.length>=MAX_IMAGES){ toast('الحد الأقصى '+MAX_IMAGES+' صور','warn'); break; }
+    if(!/^image\//.test(f.type||'')){ toast('ملف غير صورة: '+(f.name||''),'warn'); continue; }
+    formImgs.push({kind:'new',file:f,previewUrl:URL.createObjectURL(f)});
+  }
+  renderSlots();
+}
+
+/* ── ضغط الصورة (تصغير + webp بحجم مستهدف) ── */
+function loadImg(file){ return new Promise((res,rej)=>{ const u=URL.createObjectURL(file); const im=new Image(); im.onload=()=>res({im,u}); im.onerror=()=>{try{URL.revokeObjectURL(u);}catch(_e){}; rej(new Error('صورة غير صالحة'));}; im.src=u; }); }
+function toBlob(c,type,qu){ return new Promise(r=>c.toBlob(r,type,qu)); }
+async function compress(im,maxSide,targetKB){
+  const iw=im.naturalWidth||im.width, ih=im.naturalHeight||im.height;
+  let scale=Math.min(1, maxSide/Math.max(iw||maxSide, ih||maxSide));
+  let w=Math.max(1,Math.round(iw*scale)), h=Math.max(1,Math.round(ih*scale));
+  const c=document.createElement('canvas'); const ctx=c.getContext('2d');
+  function draw(){ c.width=w; c.height=h; ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,w,h); ctx.drawImage(im,0,0,w,h); }
+  draw();
+  let type='image/webp', ext='webp';
+  let qu=0.85;
+  let blob=await toBlob(c,type,qu);
+  if(!blob){ type='image/jpeg'; ext='jpg'; blob=await toBlob(c,type,qu); }
+  let guard=0;
+  while(blob && blob.size>targetKB*1024 && guard<10){
+    guard++;
+    if(qu>0.45){ qu=Math.max(0.4,qu-0.1); }
+    else { w=Math.max(1,Math.round(w*0.85)); h=Math.max(1,Math.round(h*0.85)); draw(); }
+    blob=await toBlob(c,type,qu);
+  }
+  if(!blob) throw new Error('تعذّر معالجة الصورة');
+  return {blob,ext};
+}
+async function uploadBlob(code,path,blob){
+  const res=await fetch(SUPABASE_URL+'/storage/v1/object/'+BUCKET+'/'+imgEncode(path),{
+    method:'POST', headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+session.token,'Content-Type':blob.type||'image/webp','x-upsert':'true'}, body:blob });
+  if(!res.ok){ const t=await res.text().catch(()=>''); throw new Error('رفع الصورة فشل ('+res.status+'): '+(t||'')+' — تأكّد من تشغيل supabase-pos-product-images.sql'); }
+  return path;
+}
+async function deleteObject(path){ try{ await fetch(SUPABASE_URL+'/storage/v1/object/'+BUCKET+'/'+imgEncode(path),{method:'DELETE',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+session.token}}); }catch(e){ /* غير حرج */ } }
+
+async function saveImages(){
+  if(busy||!current) return;
+  if(sigOf(formImgs)===origSig){ toast('لا تغييرات','warn'); return; }
+  busy=true; showBusy(true,'جارٍ رفع الصور…');
+  const code=String(current.code);
+  try{
+    await ensureToken();
+    const e=entry(code);
+    const origFull=(e.image_paths||[]).slice(), origThumb=(e.thumbnail_paths||[]).slice();
+    const newImagePaths=[], newThumbPaths=[];
+    let idx=0;
+    for(const it of formImgs){
+      if(it.kind==='existing'){
+        newImagePaths.push(it.image_path);
+        newThumbPaths.push(it.thumb_path||'');
+      }else{
+        q('busyText').textContent='جارٍ ضغط ورفع صورة '+(idx+1)+'…';
+        const {im,u}=await loadImg(it.file);
+        try{
+          const full=await compress(im,MAX_SIDE,TARGET_KB);
+          const thumb=await compress(im,THUMB_SIDE,THUMB_KB);
+          const stem=Date.now()+'-'+idx;
+          const fp=await uploadBlob(code, `${code}/${stem}.${full.ext}`, full.blob);
+          const tp=await uploadBlob(code, `${code}/${stem}_thumb.${thumb.ext}`, thumb.blob);
+          newImagePaths.push(fp); newThumbPaths.push(tp);
+        } finally { try{URL.revokeObjectURL(u);}catch(_e){} }
+      }
+      idx++;
+    }
+    q('busyText').textContent='جارٍ الحفظ في المنظومة…';
+    await rest('pos_products?code=eq.'+encodeURIComponent(code),{
+      method:'PATCH', headers:{Prefer:'return=minimal'},
+      body:JSON.stringify({image_paths:newImagePaths,thumbnail_paths:newThumbPaths,updated_at:new Date().toISOString()})
+    });
+    /* حذف الصور التي أُزيلت من المخزن (غير حرج) */
+    const kept=new Set(newImagePaths);
+    for(let i=0;i<origFull.length;i++){ if(!kept.has(origFull[i])){ await deleteObject(origFull[i]); const tp=origThumb[i]; if(tp) await deleteObject(tp); } }
+    /* تحديث الذاكرة المحلية */
+    imgMap[code]={image_paths:newImagePaths.slice(),thumbnail_paths:newThumbPaths.slice()};
+    formImgs=newImagePaths.map((ip,i)=>({kind:'existing',image_path:ip,thumb_path:newThumbPaths[i]||''}));
+    origSig=sigOf(formImgs);
+    renderSlots();
+    toast('تم حفظ صور: '+(current.name||code),'ok',2200);
+  }catch(err){
+    toast('تعذّر الحفظ: '+(err&&err.message||err),'err',5000);
+  }finally{
+    busy=false; showBusy(false);
+  }
+}
+
+/* ════════════════ إقلاع ════════════════ */
+q('loginBtn').addEventListener('click',doLogin);
+q('loginCode').addEventListener('keydown',e=>{ if(e.key==='Enter') doLogin(); });
+loadBranches();
+if(session.id && session.code){ q('loginId').value=session.id; q('loginCode').value=session.code; enterApp().catch(()=>show('loginScreen')); }
+if('serviceWorker' in navigator){ window.addEventListener('load',()=>navigator.serviceWorker.register('photos-sw.js').catch(()=>{})); }
+</script>
+</body>
+</html>
