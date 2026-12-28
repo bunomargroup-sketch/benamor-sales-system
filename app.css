@@ -1315,6 +1315,7 @@ td.list-notes{color:var(--muted);font-size:12px;max-width:200px;overflow:hidden;
     .reg-type.t-supplier_payment{background:color-mix(in srgb,var(--reg-out) 26%,transparent);color:var(--reg-out)}
     .reg-type.t-transfer_in{background:color-mix(in srgb,var(--reg-neutral) 15%,transparent);color:var(--reg-neutral)}
     .reg-type.t-transfer_out{background:color-mix(in srgb,var(--reg-neutral) 26%,transparent);color:var(--reg-neutral)}
+    .reg-type.t-sale_debt_collection{background:color-mix(in srgb,var(--blue) 15%,transparent);color:var(--blue);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--blue) 38%,transparent)}
     .chip.reg-err{background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 35%,transparent)}
     /* العيب المُبلَّغ (لقطة 2026-10-10): الرأس اللاصق كان يشفّ عن الصف الأول
        (سطر «وجبة عشاء…» مقطوع). خلفية معتمة من متغير السمة + ترتيب طبق صريح:

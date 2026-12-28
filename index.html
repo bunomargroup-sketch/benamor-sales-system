@@ -23,7 +23,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="app.css?v=20261228-0314">
+<link rel="stylesheet" href="app.css?v=20261228-2120">
 </head>
 <body class="auth-locked">
   <header>
@@ -966,6 +966,7 @@
               <div><label>البائع / المستخدم</label><select id="regUser"></select></div>
               <div><label>بحث</label><input id="regSearch" placeholder="رقم مستند · طرف · ملاحظات"></div>
               <div><label>القسم (السراج)</label><select id="regSection" title="يفلتر الحركات حسب قسم الفاتورة ويعرض إجمالي القسم (يُحمّل كل الصفحات تلقائياً)" onchange="onRegSectionChange()"><option value="">الكل</option><option value="building">مواد بناء</option><option value="sanitary">مواد صحية</option></select></div>
+              <div><label>دفعة البيع</label><select id="regSaleKind" title="يفصل دفعة البيع الفورية عن تحصيل دين على فاتورة أقدم من يوم القبض (يُحمّل كل الصفحات تلقائياً)" onchange="onRegSaleKindChange()"><option value="">الكل</option><option value="immediate">دفعة بيع فورية</option><option value="collection">تحصيل دين (فاتورة سابقة)</option></select></div>
               <div style="display:flex;gap:8px;align-items:flex-end"><button class="btn" type="submit">تطبيق</button><button class="btn secondary" type="button" id="regExportBtn" title="تصدير النتائج المفلترة كلها (Excel/CSV)">📤 CSV</button><button class="btn secondary" type="button" id="regPrintBtn" title="طباعة كل النتائج المفلترة PDF — لا المعروض على الشاشة فقط">🖨️ طباعة PDF</button></div>
             </form>
             <div class="reg-stats" id="regTotals"></div>
@@ -2244,6 +2245,6 @@ window.BarcodeCam = {
 
 </script>
 <!-- BCAM:END -->
-<script src="app.js?v=20261228-0314"></script>
+<script src="app.js?v=20261228-2120"></script>
 </body>
 </html>

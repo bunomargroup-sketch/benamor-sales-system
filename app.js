@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261228-0314';
+const APP_BUILD='b20261228-2120';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -10719,6 +10719,9 @@ function registerFilterSummaryText(){
   parts.push(accNames.length?accNames.join(' · '):'كل الحسابات');
   if(typeNames.length) parts.push(typeNames.join(' · '));
   if(p.p_direction) parts.push(p.p_direction==='in'?'داخل فقط':'خارج فقط');
+  const __kind=q('regSaleKind')?.value||'';
+  if(__kind==='collection') parts.push('تحصيل دين (فاتورة سابقة) فقط');
+  else if(__kind==='immediate') parts.push('دفعة بيع فورية فقط');
   if(p.p_user) parts.push('البائع: '+p.p_user);
   if(p.p_search) parts.push('بحث: '+p.p_search);
   return parts.join(' · ');
@@ -10765,6 +10768,38 @@ async function loadFinanceRegister(reset=true){
    أخرى) فيبقى بلا شارة. __regSecCache يملأه enrichRegisterSections للفواتير
    القديمة غير المحمَّلة في الذاكرة. */
 const __regSecCache=new Map();
+/* (20261228) تمييز «تحصيل دين زبون» عن «دفعة بيع» الفورية في السجل:
+   post_invoice_payment يسجّل تحصيل دين على فاتورة قديمة كحركة sale_payment بتاريخ
+   يوم القبض — فتتطابق تسميتها مع دفعة البيع الفورية. القاعدة (كإغلاق الصندوق):
+   دفعة sale_payment داخلة على فاتورة تاريخها يسبق يوم القبض = تحصيل دين. نحتاج
+   تاريخ الفاتورة؛ من الذاكرة إن وُجدت وإلا من خريطة تُملأ بأفضل جهد. */
+const __regSaleDateCache=new Map(); /* id → 'YYYY-MM-DD' أو '' حين لا يُعرف */
+const __rd10=d=>String(d||'').slice(0,10);
+function regSaleDate(id){
+  if(!id) return '';
+  const s=sales.find(x=>x.id===id); if(s&&s.sale_date) return __rd10(s.sale_date);
+  const c=__regSaleDateCache.get(id); return c?__rd10(c):'';
+}
+function regIsDebtCollection(m){
+  if(!m || m.movement_type!=='sale_payment' || m.direction!=='in') return false;
+  if(m.reference_table!=='pos_sales' || !m.reference_id) return false;
+  const sd=regSaleDate(m.reference_id); if(!sd) return false; /* تاريخ غير معروف بعد ⇒ يبقى «دفعة بيع» حتى يُثرى ثم يُعاد الرسم */
+  const md=__rd10(m.movement_date);
+  return !!md && sd < md;
+}
+function regDisplayTypeLabel(m){ return regIsDebtCollection(m) ? 'تحصيل دين زبون (فاتورة سابقة)' : registerTypeLabel(m.movement_type); }
+/* إثراء شامل لتواريخ الفواتير لمجموعة معرّفات (للطباعة/التصدير وفلتر «دفعة البيع») */
+async function ensureRegSaleDates(ids){
+  const need=[...new Set((ids||[]).filter(id=>id && !sales.some(s=>s.id===id) && !__regSaleDateCache.has(id)))];
+  for(let i=0;i<need.length;i+=300){
+    const chunk=need.slice(i,i+300);
+    try{
+      const rows=await api('pos_sales',{qs:`?select=id,sale_date,section&id=in.(${chunk.join(',')})`});
+      chunk.forEach(id=>{ if(!__regSaleDateCache.has(id)) __regSaleDateCache.set(id,''); });
+      (rows||[]).forEach(r=>{ __regSaleDateCache.set(r.id, r.sale_date||''); if(!__regSecCache.has(r.id)) __regSecCache.set(r.id, r.section||''); });
+    }catch(e){ break; }
+  }
+}
 function regRowSection(m){
   if(m.movement_type==='sale_payment' && /بناء/.test(String(m.account_name||''))) return 'building';
   if(m.reference_table==='pos_sales' && m.reference_id){
@@ -10778,23 +10813,32 @@ async function enrichRegisterSections(){
   const ids=[...new Set(regRows.filter(m=>m.reference_table==='pos_sales'&&m.reference_id&&!sales.some(s=>s.id===m.reference_id)&&!__regSecCache.has(m.reference_id)).map(m=>m.reference_id))].slice(0,300);
   if(!ids.length) return;
   try{
-    const rows=await api('pos_sales',{qs:`?select=id,section&id=in.(${ids.join(',')})`});
-    ids.forEach(id=>{ if(!__regSecCache.has(id)) __regSecCache.set(id,''); }); /* علّم المجلوب كي لا يُعاد طلبه */
-    (rows||[]).forEach(r=>__regSecCache.set(r.id, r.section||''));
+    const rows=await api('pos_sales',{qs:`?select=id,section,sale_date&id=in.(${ids.join(',')})`}); /* (20261228) sale_date أيضاً — لتمييز تحصيل الدين */
+    ids.forEach(id=>{ if(!__regSecCache.has(id)) __regSecCache.set(id,''); if(!__regSaleDateCache.has(id)) __regSaleDateCache.set(id,''); }); /* علّم المجلوب كي لا يُعاد طلبه */
+    (rows||[]).forEach(r=>{ __regSecCache.set(r.id, r.section||''); __regSaleDateCache.set(r.id, r.sale_date||''); });
     renderFinanceRegisterRows();
   }catch(e){ /* أفضل جهد — غياب العمود/الاتصال لا يُعطّل السجل */ }
 }
 function renderFinanceRegisterRows(){
   const tb=q('financeRegisterBody'); if(!tb) return;
   const __secFilter=q('regSection')?.value||'';
-  const __list=__secFilter?regRows.filter(m=>regRowSection(m)===__secFilter):regRows;
+  const __kind=q('regSaleKind')?.value||''; /* '' | 'immediate' | 'collection' — فلتر عميل لدفعة البيع */
+  const __clientFilter=!!(__secFilter||__kind);
+  const __list=regRows.filter(m=>{
+    if(__secFilter && regRowSection(m)!==__secFilter) return false;
+    if(__kind==='collection' && !regIsDebtCollection(m)) return false;
+    if(__kind==='immediate' && !(m.movement_type==='sale_payment' && m.direction==='in' && !regIsDebtCollection(m))) return false;
+    return true;
+  });
   tb.innerHTML=__list.map(m=>{
     const accLoc=locations.find(l=>l.id===m.account_location_id)?.name||'عام';
     const branch=locations.find(l=>l.id===m.branch_id)?.name||'—';
     const ref=String(m.reference_table||''), rid=m.reference_id?String(m.reference_id):'';
     const clickable=!!(ref&&rid&&FINANCE_REGISTER_DOC_OPEN[ref]);
-    return `<tr data-ref="${esc(ref)}" data-rid="${esc(rid)}"${clickable?` style="cursor:pointer" onclick="financeRegisterOpenDoc('${esc(ref)}','${esc(rid)}')"`:''}><td>${esc(m.movement_date)}</td><td>${esc(m.account_name)}</td><td>${esc(accLoc)}</td><td>${esc(branch)}</td><td><span class="reg-type t-${esc(String(m.movement_type||'').replace(/[^a-z0-9_]/gi,''))}">${esc(registerTypeLabel(m.movement_type))}</span></td><td class="amount reg-amt-in">${m.direction==='in'?money(m.amount):''}</td><td class="amount reg-amt-out">${m.direction==='out'?money(m.amount):''}</td><td>${esc(m.doc_no||'—')}</td><td>${esc(m.counterparty||'—')}</td><td>${sellerCell(m.user_identifier)}</td>${(()=>{const sc=regRowSection(m);return sc?`<td><span class="chip sect-${sc}">${sc==='building'?'بناء':'صحية'}</span> ${esc(m.notes||'')}</td>`:`<td>${esc(m.notes||'')}</td>`;})()}</tr>`;
-  }).join('')||`<tr><td colspan="11">${__secFilter?'لا حركات بهذا القسم ضمن المعروض — جرّب «عرض المزيد».':'لا توجد حركات في هذا النطاق.'}</td></tr>`;
+    const __debt=regIsDebtCollection(m);
+    const __tcls=__debt?'sale_debt_collection':String(m.movement_type||'').replace(/[^a-z0-9_]/gi,'');
+    return `<tr data-ref="${esc(ref)}" data-rid="${esc(rid)}"${clickable?` style="cursor:pointer" onclick="financeRegisterOpenDoc('${esc(ref)}','${esc(rid)}')"`:''}><td>${esc(m.movement_date)}</td><td>${esc(m.account_name)}</td><td>${esc(accLoc)}</td><td>${esc(branch)}</td><td><span class="reg-type t-${esc(__tcls)}">${esc(regDisplayTypeLabel(m))}</span></td><td class="amount reg-amt-in">${m.direction==='in'?money(m.amount):''}</td><td class="amount reg-amt-out">${m.direction==='out'?money(m.amount):''}</td><td>${esc(m.doc_no||'—')}</td><td>${esc(m.counterparty||'—')}</td><td>${sellerCell(m.user_identifier)}</td>${(()=>{const sc=regRowSection(m);return sc?`<td><span class="chip sect-${sc}">${sc==='building'?'بناء':'صحية'}</span> ${esc(m.notes||'')}</td>`:`<td>${esc(m.notes||'')}</td>`;})()}</tr>`;
+  }).join('')||`<tr><td colspan="11">${__clientFilter?'لا حركات مطابقة للفلتر ضمن المعروض — جرّب «عرض المزيد».':'لا توجد حركات في هذا النطاق.'}</td></tr>`;
   const t=regTotal||{}, total=Number(t.count||0), loaded=__list.length;
   const fullyLoaded=regRows.length>=total;
   /* (20261010c) بطاقات كبيرة بدل سطر رمادي صغير — هذه الأرقام هي سبب وجود الشاشة.
@@ -10803,12 +10847,14 @@ function renderFinanceRegisterRows(){
      تُحمَّل تلقائياً عند اختيار القسم) بدل إجماليات الخادم للنطاق كاملاً. */
   if(q('regTotals')){
     let tin, tout, net, cnt, secBadge='';
-    if(__secFilter){
+    if(__clientFilter){
       tin=0; tout=0;
       __list.forEach(m=>{ const a=Number(m.amount||0); if(m.direction==='in') tin+=a; else if(m.direction==='out') tout+=a; });
       net=tin-tout; cnt=loaded;
-      const secName=__secFilter==='building'?'مواد بناء':'مواد صحية';
-      secBadge=`<div class="reg-stat sect-${__secFilter}"><span class="lbl">القسم</span><b>${secName}${fullyLoaded?'':' …'}</b></div>`;
+      if(__secFilter){ const secName=__secFilter==='building'?'مواد بناء':'مواد صحية';
+        secBadge+=`<div class="reg-stat sect-${__secFilter}"><span class="lbl">القسم</span><b>${secName}${fullyLoaded?'':' …'}</b></div>`; }
+      if(__kind){ const kName=__kind==='collection'?'تحصيل دين (فاتورة سابقة)':'دفعة بيع فورية';
+        secBadge+=`<div class="reg-stat"><span class="lbl">دفعة البيع</span><b>${kName}${fullyLoaded?'':' …'}</b></div>`; }
     } else {
       tin=Number(t.total_in||0); tout=Number(t.total_out||0); net=Number(t.net||0); cnt=total;
     }
@@ -10820,7 +10866,7 @@ function renderFinanceRegisterRows(){
   }
   if(q('regFilterSummary')) q('regFilterSummary').textContent=registerFilterSummaryText();
   if(q('regMoreBtn')) q('regMoreBtn').classList.toggle('hidden',regRows.length>=total);
-  if(q('regCount')) q('regCount').textContent=__secFilter?(fullyLoaded?`المعروض ${loaded} حركة للقسم — الإجماليات كاملة لهذا القسم`:`جارٍ تحميل كل الصفحات لحساب إجمالي القسم…`):`المعروض ${loaded} من ${total}`;
+  if(q('regCount')) q('regCount').textContent=__clientFilter?(fullyLoaded?`المعروض ${loaded} حركة مطابقة للفلتر — الإجماليات كاملة`:`جارٍ تحميل كل الصفحات لحساب إجمالي الفلتر…`):`المعروض ${loaded} من ${total}`;
 }
 /* عند اختيار قسم السراج: نحمّل كل الصفحات ونصنّف الفواتير القديمة ثم نُعيد الحساب
    حتى تعكس البطاقات إجمالي القسم كاملاً (لا الصفحات المحمّلة فقط). */
@@ -10830,6 +10876,21 @@ async function onRegSectionChange(){
   if(!sec) return;
   try{ showLoading(true); await loadAllRegisterPages(); await enrichRegisterSections(); }
   catch(e){ console.warn('section totals load failed',e); }
+  finally{ showLoading(false); renderFinanceRegisterRows(); }
+}
+/* (20261228) عند اختيار «دفعة البيع»: نحمّل كل الصفحات ونُثري تواريخ الفواتير كي
+   يميّز الفلتر تحصيل الدين عن الدفعة الفورية ويحسب الإجماليات كاملةً للفلتر. */
+async function onRegSaleKindChange(){
+  const k=q('regSaleKind')?.value||'';
+  renderFinanceRegisterRows(); /* استجابة فورية */
+  if(!k) return;
+  try{
+    showLoading(true);
+    await loadAllRegisterPages();
+    await ensureRegSaleDates(regRows.filter(m=>m.movement_type==='sale_payment'&&m.direction==='in'&&m.reference_table==='pos_sales'&&m.reference_id).map(m=>m.reference_id));
+    await enrichRegisterSections();
+  }
+  catch(e){ console.warn('sale-kind totals load failed',e); }
   finally{ showLoading(false); renderFinanceRegisterRows(); }
 }
 async function loadAllRegisterPages(){
@@ -10880,8 +10941,9 @@ async function exportFinanceRegisterCSV(){
       if(all.length>200000){ toast('النطاق ضخم جداً للتصدير — ضيّق الفلاتر','warn'); return; }
     }
     if(all.length!==expected){ toast('تنبيه: تغيّرت البيانات أثناء التصدير ('+all.length+' ≠ '+expected+')','warn'); }
+    await ensureRegSaleDates(all.filter(m=>m.movement_type==='sale_payment'&&m.direction==='in'&&m.reference_table==='pos_sales'&&m.reference_id).map(m=>m.reference_id)); /* (20261228) تمييز تحصيل الدين في عمود النوع */
     const head=['التاريخ','الخزينة','فرع الخزينة','الفرع','النوع','داخل','خارج','رقم المستند','الطرف','البائع','ملاحظات'];
-    const lines=all.map(m=>[m.movement_date,m.account_name,locations.find(l=>l.id===m.account_location_id)?.name||'',locations.find(l=>l.id===m.branch_id)?.name||'',registerTypeLabel(m.movement_type),m.direction==='in'?m.amount:'',m.direction==='out'?m.amount:'',m.doc_no||'',m.counterparty||'',m.user_identifier||'',m.notes||'']);
+    const lines=all.map(m=>[m.movement_date,m.account_name,locations.find(l=>l.id===m.account_location_id)?.name||'',locations.find(l=>l.id===m.branch_id)?.name||'',regDisplayTypeLabel(m),m.direction==='in'?m.amount:'',m.direction==='out'?m.amount:'',m.doc_no||'',m.counterparty||'',m.user_identifier||'',m.notes||'']);
     const csv='\ufeff'+[head,...lines].map(row=>row.map(v=>`"${String(v==null?'':v).replace(/"/g,'""')}"`).join(',')).join('\r\n');
     const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
     const url=URL.createObjectURL(blob), a=document.createElement('a');
@@ -10915,9 +10977,10 @@ async function printFinanceRegister(){
       if(all.length>5000){ toast('النطاق ضخم جداً للطباعة ('+all.length+'+ حركة) — ضيّق الفلاتر أو استخدم CSV','warn'); return; }
     }
     if(all.length!==expected) toast('تنبيه: تغيّرت البيانات أثناء التحضير ('+all.length+' ≠ '+expected+')','warn');
+    await ensureRegSaleDates(all.filter(m=>m.movement_type==='sale_payment'&&m.direction==='in'&&m.reference_table==='pos_sales'&&m.reference_id).map(m=>m.reference_id)); /* (20261228) تمييز تحصيل الدين في عمود النوع */
     const summary=registerFilterSummaryText();
     const net=Number(t.net||0);
-    const rowsHtml=all.map(m=>`<tr><td>${esc(m.movement_date)}</td><td>${esc(m.account_name)}</td><td>${esc(locations.find(l=>l.id===m.account_location_id)?.name||'عام')}</td><td>${esc(locations.find(l=>l.id===m.branch_id)?.name||'—')}</td><td>${esc(registerTypeLabel(m.movement_type))}</td><td class="in">${m.direction==='in'?money(m.amount):''}</td><td class="out">${m.direction==='out'?money(m.amount):''}</td><td>${esc(m.doc_no||'—')}</td><td>${esc(m.counterparty||'—')}</td><td>${esc(sellerName(m.user_identifier))}</td><td>${esc(m.notes||'')}</td></tr>`).join('');
+    const rowsHtml=all.map(m=>`<tr><td>${esc(m.movement_date)}</td><td>${esc(m.account_name)}</td><td>${esc(locations.find(l=>l.id===m.account_location_id)?.name||'عام')}</td><td>${esc(locations.find(l=>l.id===m.branch_id)?.name||'—')}</td><td>${esc(regDisplayTypeLabel(m))}</td><td class="in">${m.direction==='in'?money(m.amount):''}</td><td class="out">${m.direction==='out'?money(m.amount):''}</td><td>${esc(m.doc_no||'—')}</td><td>${esc(m.counterparty||'—')}</td><td>${esc(sellerName(m.user_identifier))}</td><td>${esc(m.notes||'')}</td></tr>`).join('');
     const w=window.open('','_blank'); if(!w){toast('المتصفح منع نافذة الطباعة. اسمح بالنوافذ المنبثقة.'); return;}
     w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>سجل الحركات المالية — ${esc(APP_CONFIG.businessName)}</title><style>
     @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap');
