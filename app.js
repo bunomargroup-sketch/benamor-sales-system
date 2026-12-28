@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261228-2120';
+const APP_BUILD='b20261228-2122';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -10721,6 +10721,7 @@ function registerFilterSummaryText(){
   if(p.p_direction) parts.push(p.p_direction==='in'?'داخل فقط':'خارج فقط');
   const __kind=q('regSaleKind')?.value||'';
   if(__kind==='collection') parts.push('تحصيل دين (فاتورة سابقة) فقط');
+  else if(__kind==='before_period') parts.push('تحصيل دين (فاتورة قبل الفترة) فقط');
   else if(__kind==='immediate') parts.push('دفعة بيع فورية فقط');
   if(p.p_user) parts.push('البائع: '+p.p_user);
   if(p.p_search) parts.push('بحث: '+p.p_search);
@@ -10788,6 +10789,14 @@ function regIsDebtCollection(m){
   return !!md && sd < md;
 }
 function regDisplayTypeLabel(m){ return regIsDebtCollection(m) ? 'تحصيل دين زبون (فاتورة سابقة)' : registerTypeLabel(m.movement_type); }
+/* (20261228) تحصيل دين على فاتورة صدرت قبل بداية الفترة المحددة: قُبض نقدها داخل
+   الفترة لكن أصلها دَين قديم من قبلها (مثال: فاتورة شهر 11 سُدّدت في شهر 12). */
+function regIsDebtBeforePeriod(m){
+  if(!regIsDebtCollection(m)) return false;
+  const from=__rd10(q('regFrom')?.value||''); if(!from) return false;
+  const sd=regSaleDate(m.reference_id);
+  return !!sd && sd < from;
+}
 /* إثراء شامل لتواريخ الفواتير لمجموعة معرّفات (للطباعة/التصدير وفلتر «دفعة البيع») */
 async function ensureRegSaleDates(ids){
   const need=[...new Set((ids||[]).filter(id=>id && !sales.some(s=>s.id===id) && !__regSaleDateCache.has(id)))];
@@ -10827,6 +10836,7 @@ function renderFinanceRegisterRows(){
   const __list=regRows.filter(m=>{
     if(__secFilter && regRowSection(m)!==__secFilter) return false;
     if(__kind==='collection' && !regIsDebtCollection(m)) return false;
+    if(__kind==='before_period' && !regIsDebtBeforePeriod(m)) return false;
     if(__kind==='immediate' && !(m.movement_type==='sale_payment' && m.direction==='in' && !regIsDebtCollection(m))) return false;
     return true;
   });
@@ -10853,7 +10863,7 @@ function renderFinanceRegisterRows(){
       net=tin-tout; cnt=loaded;
       if(__secFilter){ const secName=__secFilter==='building'?'مواد بناء':'مواد صحية';
         secBadge+=`<div class="reg-stat sect-${__secFilter}"><span class="lbl">القسم</span><b>${secName}${fullyLoaded?'':' …'}</b></div>`; }
-      if(__kind){ const kName=__kind==='collection'?'تحصيل دين (فاتورة سابقة)':'دفعة بيع فورية';
+      if(__kind){ const kName=__kind==='collection'?'تحصيل دين (فاتورة سابقة)':(__kind==='before_period'?'تحصيل دين (فاتورة قبل الفترة)':'دفعة بيع فورية');
         secBadge+=`<div class="reg-stat"><span class="lbl">دفعة البيع</span><b>${kName}${fullyLoaded?'':' …'}</b></div>`; }
     } else {
       tin=Number(t.total_in||0); tout=Number(t.total_out||0); net=Number(t.net||0); cnt=total;
