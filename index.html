@@ -23,7 +23,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="app.css?v=20261228-2122">
+<link rel="stylesheet" href="app.css?v=20261230-1708">
 </head>
 <body class="auth-locked">
   <header>
@@ -67,6 +67,7 @@
       <button data-tab="payments"><i class="ti ti-cash"></i><span>دفعات الموردين</span></button>
       <button data-tab="finance"><i class="ti ti-building-bank"></i><span>الخزائن والمصارف</span></button>
       <button data-tab="reports"><i class="ti ti-chart-bar"></i><span>التقارير</span></button>
+      <button data-tab="fx"><i class="ti ti-currency-euro"></i><span>العملة والاستيراد</span></button>
 
       <div class="nav-group" data-sec="system">النظام</div>
       <button data-tab="auditLog"><i class="ti ti-history"></i><span>سجل التدقيق</span></button>
@@ -667,6 +668,19 @@
           </form>
         </div>
 
+        <!-- ↔ ربط زبون بمورد لنفس الشخص (للمقاصّة) — للمدير/المبرمج فقط -->
+        <div class="panel" id="partyLinkPanel" style="display:none">
+          <h2>↔ ربط زبون بمورد (لنفس الشخص)</h2>
+          <div class="mini" style="color:var(--muted);margin-bottom:8px">بعض الأشخاص زبائن ومورّدون. اربط السجلين لتفعيل المقاصّة: «تحصيل من رصيد المورد» في فاتورة البيع، و«دفع من رصيد الزبون» في فاتورة الشراء.</div>
+          <form class="form" id="partyLinkForm" onsubmit="return savePartyLink(event)">
+            <div><label>الزبون</label><select id="partyLinkCustomer"><option value="">اختر الزبون</option></select></div>
+            <div><label>المورد</label><select id="partyLinkSupplier"><option value="">اختر المورد</option></select></div>
+            <div style="grid-column:1/-1"><label>ملاحظة</label><input id="partyLinkNote" placeholder="اختياري"></div>
+            <div class="row"><button class="btn" type="submit">ربط الحسابين</button></div>
+          </form>
+          <div class="table-scroll" style="margin-top:10px"><table><thead><tr><th>الزبون</th><th>المورد</th><th>رصيد الزبون</th><th>رصيد المورد</th><th>الصافي</th><th></th></tr></thead><tbody id="partyLinksBody"></tbody></table></div>
+        </div>
+
         <div class="panel">
           <h2>تسجيل دفعة من زبون</h2>
           <form class="form" id="customerPaymentForm">
@@ -710,6 +724,21 @@
               <div><label>رقم فاتورة الشراء</label><input id="purchaseAutoNo" class="ltr" readonly tabindex="-1" placeholder="سيولد تلقائيًا"></div><div><label>رقم فاتورة المورد</label><input id="purchaseInvoiceNo" placeholder="اختياري"></div>
               <div class="mini" style="grid-column:1/-1;border:1px dashed var(--border);border-radius:10px;padding:8px 10px">💵 (0140) تُحفظ الفاتورة دَيناً بالكامل على المورد — بعد الحفظ تفتح نافذة «دفعة للمورد» جاهزة، وتستطيع الدفع لاحقاً من قائمة فواتير الشراء.</div>
               <div style="grid-column:1/-1"><label>ملاحظات</label><textarea id="purchaseNotes" placeholder="اختياري"></textarea></div>
+              <!-- 🌍 (العملة والاستيراد) فصل فاتورة الاستيراد الخارجية عن المحلي + تسجيل التكلفة بالعملة الصعبة -->
+              <div style="grid-column:1/-1;border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:color-mix(in srgb,var(--blue) 5%,transparent)">
+                <label style="display:flex;align-items:center;gap:8px;font-weight:800;cursor:pointer;margin:0">
+                  <input type="checkbox" id="purchaseIsImport" onchange="onPurchaseImportToggle()"> 🌍 فاتورة استيراد (خارجية) — بعملة صعبة
+                </label>
+                <div id="purchaseImportPanel" style="display:none;margin-top:10px">
+                  <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+                    <div><label class="mini">العملة</label><select id="purchaseFxCurrency" onchange="updatePurchaseForeignHint()"><option value="EUR">يورو EUR</option><option value="USD">دولار USD</option></select></div>
+                    <div><label class="mini">سعر الصرف يوم الشراء <span class="mini">(دينار لكل وحدة)</span></label><input id="purchaseFxRate" type="text" inputmode="decimal" class="ltr" style="width:140px;text-align:center" oninput="updatePurchaseForeignHint()" placeholder="مثال 12.35"></div>
+                    <div><label class="mini">إجمالي الفاتورة بالعملة <span class="mini">(اختياري)</span></label><input id="purchaseForeignTotal" type="text" inputmode="decimal" class="ltr" style="width:140px;text-align:center" placeholder="يُحسب تلقائياً"></div>
+                    <div><label class="mini">الدفعة المسددة بالعملة <span class="mini">(اختياري)</span></label><input id="purchaseForeignPaid" type="text" inputmode="decimal" class="ltr" style="width:140px;text-align:center" oninput="updatePurchaseForeignHint()" placeholder="0"></div>
+                  </div>
+                  <div class="mini" id="purchaseImportHint" style="margin-top:8px;color:var(--muted)">تُسجَّل تكلفة كل صنف بالعملة الأجنبية = سعر الشراء بالدينار ÷ سعر الصرف. والباقي بعد الدفعة يبقى ديناً آجلاً باسم المورد بالعملة (تبويب «العملة والاستيراد»).</div>
+                </div>
+              </div>
             </div>
 
             <div class="tools" style="margin-top:16px">
@@ -1512,6 +1541,60 @@
           <div class="table-scroll"><table><thead id="compositesHead"><tr><th>الكود</th><th>الاسم</th><th>سعر البيع</th><th>التكلفة</th><th>المخزون الافتراضي</th><th>المكوّنات</th></tr></thead><tbody id="compositesBody"></tbody></table></div>
         </div>
       </section>
+
+      <!-- 💱 (العملة والاستيراد) لوحة المدير/المبرمج — المرحلة الأولى -->
+      <section id="fx" class="section">
+        <div class="card">
+          <div class="tools"><h2>💱 العملة والاستيراد</h2><button class="btn secondary" type="button" onclick="renderFx()">تحديث</button></div>
+          <p class="muted">لوحة المدير/المبرمج لقياس الربح بالعملة الصعبة. كل الأسعار «دينار ليبي لكل وحدة عملة». ⚠️ تحتاج تشغيل ملف <b class="ltr">supabase-pos-fx-import.sql</b> مرّة واحدة.</p>
+        </div>
+
+        <div class="card">
+          <h3>1) سعر الصرف <span class="mini">(أدخله ~مرتين في الشهر — الأحدث هو المعتمد)</span></h3>
+          <div id="fxLatestRates" class="row" style="gap:10px;flex-wrap:wrap;margin:8px 0"></div>
+          <form id="fxRateForm" class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end" onsubmit="return saveFxRate(event)">
+            <div><label class="mini">العملة</label><select id="fxRateCur"><option value="EUR">يورو EUR</option><option value="USD">دولار USD</option></select></div>
+            <div><label class="mini">التاريخ</label><input id="fxRateDate" type="date" class="ltr"></div>
+            <div><label class="mini">السعر (دينار/وحدة)</label><input id="fxRateVal" type="text" inputmode="decimal" class="ltr" style="width:120px;text-align:center" placeholder="مثال 12.35"></div>
+            <div><label class="mini">ملاحظة</label><input id="fxRateNote" placeholder="اختياري" style="width:150px"></div>
+            <button class="btn" type="submit">حفظ السعر</button>
+          </form>
+          <div class="table-scroll" style="margin-top:10px"><table><thead><tr><th>العملة</th><th>التاريخ</th><th>السعر</th><th>ملاحظة</th><th></th></tr></thead><tbody id="fxRatesBody"></tbody></table></div>
+        </div>
+
+        <div class="card">
+          <h3>2) العملة — الرصيد والحركات</h3>
+          <div id="fxBalances" class="row" style="gap:10px;flex-wrap:wrap;margin:8px 0"></div>
+          <form id="fxMovForm" class="form" onsubmit="return saveFxMovement(event)">
+            <div><label>نوع الحركة</label><select id="fxMovDir" onchange="onFxMovDirChange()"><option value="buy">شراء عملة</option><option value="spend">صرف / استعمال</option></select></div>
+            <div><label>العملة</label><select id="fxMovCur"><option value="EUR">يورو EUR</option><option value="USD">دولار USD</option></select></div>
+            <div><label>التاريخ</label><input id="fxMovDate" type="date" class="ltr"></div>
+            <div><label>المبلغ بالعملة</label><input id="fxMovForeign" type="text" inputmode="decimal" class="ltr" oninput="updateFxMovLyd()"></div>
+            <div id="fxMovRateWrap"><label>سعر الشراء (دينار/وحدة)</label><input id="fxMovRate" type="text" inputmode="decimal" class="ltr" oninput="updateFxMovLyd()"></div>
+            <div><label>الدينار <span class="mini">(يُحسب — قابل للتعديل)</span></label><input id="fxMovLyd" type="text" inputmode="decimal" class="ltr"></div>
+            <div><label>الغرض</label><select id="fxMovPurpose"><option value="">—</option><option value="supplier">دفع مورد خارجي</option><option value="debt_repay">سداد دين</option><option value="other">أخرى</option></select></div>
+            <div style="grid-column:1/-1"><label>ملاحظة</label><input id="fxMovNote" placeholder="اختياري"></div>
+            <div class="row"><button class="btn" type="submit">حفظ الحركة</button></div>
+          </form>
+          <div class="table-scroll" style="margin-top:10px"><table><thead><tr><th>التاريخ</th><th>العملة</th><th>النوع</th><th>المبلغ بالعملة</th><th>السعر</th><th>الدينار</th><th>الغرض</th><th></th></tr></thead><tbody id="fxMovBody"></tbody></table></div>
+        </div>
+
+        <div class="card">
+          <h3>3) دين الاستيراد بالعملة — باسم المورد (آجل)</h3>
+          <div class="mini" style="color:var(--muted);margin:2px 0 8px">دين لكل مورد بالعملة الأجنبية، منفصل عن دين المورد بالدينار. فواتير الاستيراد تُسجّل هنا تلقائياً؛ وتقدر تضيف دَيناً أو سداداً يدوياً.</div>
+          <div id="fxDebtBalances" class="row" style="gap:10px;flex-wrap:wrap;margin:8px 0"></div>
+          <form id="fxDebtForm" class="form" onsubmit="return saveFxDebt(event)">
+            <div><label>المورد</label><select id="fxDebtSupplier"><option value="">اختر المورد</option></select></div>
+            <div><label>العملة</label><select id="fxDebtCur"><option value="EUR">يورو EUR</option><option value="USD">دولار USD</option></select></div>
+            <div><label>النوع</label><select id="fxDebtType"><option value="purchase">دين جديد (فاتورة)</option><option value="payment">سداد</option></select></div>
+            <div><label>المبلغ بالعملة</label><input id="fxDebtForeign" type="text" inputmode="decimal" class="ltr"></div>
+            <div><label>التاريخ</label><input id="fxDebtDate" type="date" class="ltr"></div>
+            <div style="grid-column:1/-1"><label>ملاحظة</label><input id="fxDebtNote" placeholder="اختياري"></div>
+            <div class="row"><button class="btn" type="submit">حفظ القيد</button></div>
+          </form>
+          <div class="table-scroll" style="margin-top:10px"><table><thead><tr><th>التاريخ</th><th>المورد</th><th>العملة</th><th>النوع</th><th>المبلغ</th><th>ملاحظة</th><th></th></tr></thead><tbody id="fxDebtBody"></tbody></table></div>
+        </div>
+      </section>
     </main>
 
   </div>
@@ -1554,6 +1637,7 @@
         <div><label>تاريخ الدفعة</label><input id="invPayDate" type="date" required></div>
         <div style="grid-column:1/-1"><label>ملاحظة</label><input id="invPayNotes" placeholder="اختياري"></div>
         <div style="grid-column:1/-1" class="row" style="gap:8px"><button class="btn secondary" type="button" onclick="fillInvoicePaymentFull()">سداد كامل (المتبقي في الكاش)</button><span id="invPayRemaining" class="mini" style="align-self:center"></span></div>
+        <div style="grid-column:1/-1;display:none;border:1px dashed var(--border);border-radius:10px;padding:8px 10px" id="invPayOffsetWrap" class="row"><button class="btn secondary" type="button" onclick="openPartyOffset('sale', editingInvoicePaymentId)">↔ تحصيل من رصيد المورد (مقاصّة)</button><span id="invPayOffsetHint" class="mini" style="align-self:center;color:var(--muted)"></span></div>
         <div style="grid-column:1/-1" id="invPayError" class="mini" style="color:var(--bad);display:none"></div>
         <button class="btn" type="submit">تسجيل الدفعة</button>
       </form>
@@ -2245,6 +2329,6 @@ window.BarcodeCam = {
 
 </script>
 <!-- BCAM:END -->
-<script src="app.js?v=20261228-2122"></script>
+<script src="app.js?v=20261230-1708"></script>
 </body>
 </html>
