@@ -23,7 +23,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="app.css?v=20261230-1708">
+<link rel="stylesheet" href="app.css?v=20261230-1730">
 </head>
 <body class="auth-locked">
   <header>
@@ -727,7 +727,7 @@
               <!-- 🌍 (العملة والاستيراد) فصل فاتورة الاستيراد الخارجية عن المحلي + تسجيل التكلفة بالعملة الصعبة -->
               <div style="grid-column:1/-1;border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:color-mix(in srgb,var(--blue) 5%,transparent)">
                 <label style="display:flex;align-items:center;gap:8px;font-weight:800;cursor:pointer;margin:0">
-                  <input type="checkbox" id="purchaseIsImport" onchange="onPurchaseImportToggle()"> 🌍 فاتورة استيراد (خارجية) — بعملة صعبة
+                  <input type="checkbox" id="purchaseIsImport" onchange="onPurchaseImportToggle()" style="width:auto;flex:0 0 auto"> 🌍 فاتورة استيراد (خارجية) — بعملة صعبة
                 </label>
                 <div id="purchaseImportPanel" style="display:none;margin-top:10px">
                   <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
@@ -2329,6 +2329,6 @@ window.BarcodeCam = {
 
 </script>
 <!-- BCAM:END -->
-<script src="app.js?v=20261230-1708"></script>
+<script src="app.js?v=20261230-1730"></script>
 </body>
 </html>
