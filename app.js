@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded',applyThemeIcon);
 
 
 const APP_CONFIG={businessName:'مجموعة بن عمر',tagline:'نظام بيع ومخزون',currency:'د.ل',lowStockThreshold:2,transferMinQtyDefault:1,marginRedBelow:5,marginOrangeBelow:15,marginYellowBelow:30,supabaseUrl:'https://kkqbkumobeimwuscxztu.supabase.co',supabaseKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0'};
-const APP_BUILD='b20261230-1730';
+const APP_BUILD='b20261230-1802';
 function loadLocalConfig(){try{Object.assign(APP_CONFIG,JSON.parse(localStorage.getItem('posAppConfig')||'{}'));}catch(e){}}
 function persistLocalConfig(){ try{ localStorage.setItem('posAppConfig',JSON.stringify({businessName:APP_CONFIG.businessName,tagline:APP_CONFIG.tagline,currency:APP_CONFIG.currency,lowStockThreshold:APP_CONFIG.lowStockThreshold,transferMinQtyDefault:APP_CONFIG.transferMinQtyDefault,marginRedBelow:APP_CONFIG.marginRedBelow,marginOrangeBelow:APP_CONFIG.marginOrangeBelow,marginYellowBelow:APP_CONFIG.marginYellowBelow,customBrands:APP_CONFIG.customBrands||[],customModels:APP_CONFIG.customModels||[],customColors:APP_CONFIG.customColors||[]})); }catch(e){} }
 function _pickGeneralCfg(v){ const o={}; ['businessName','tagline','currency'].forEach(k=>{ if(typeof v[k]==='string'&&v[k].trim()) o[k]=v[k]; }); ['lowStockThreshold','transferMinQtyDefault','marginRedBelow','marginOrangeBelow','marginYellowBelow'].forEach(k=>{ if(v[k]!=null&&!isNaN(Number(v[k]))) o[k]=Number(v[k]); }); return o; }
@@ -880,12 +880,17 @@ function applySaleLocally(saleId, body, items, paymentsForRpc){
 }
 /* مرآة post_purchase_transaction */
 function applyPurchaseLocally(saved, body, items, payment){
-  purchases.unshift({...body,id:saved.id,purchase_no:saved.purchase_no,created_at:new Date().toISOString()});
+  /* 🌍 الاستيراد: لا ذمّة بالدينار — الجانب الديناري «مُسوّى» (المدفوع=الإجمالي)
+     والدين بالعملة في جدول ديون الاستيراد (يظهر في تبويب العملة بعد التحديث). */
+  const isImp=!!body.is_import;
+  const localPaid=isImp?Number(body.total||0):Number(body.paid_amount||0);
+  purchases.unshift({...body,paid_amount:localPaid,id:saved.id,purchase_no:saved.purchase_no,created_at:new Date().toISOString()});
   /* (التكاليف الإضافية) تُخزَّن البنود محلياً بالتكلفة المُنزَّلة — مرآةً للخادم */
   const extra=Number(body.extra_cost||0);
   const totalQty=extra>0?items.reduce((a,x)=>a+Number(x.qty||0),0):0;
   const perUnit=totalQty>0?extra/totalQty:0;
   items.forEach(it=>{ const landed=Number(it.unit_cost||0)+perUnit; const li={...it,unit_cost:landed,line_total:Number(it.qty||0)*landed,purchase_id:saved.id}; purchaseItems.push(li); localAdjustStock(body.location_id,it.product_code,it.product_name,Number(it.qty||0),'purchase','pos_purchases',saved.id,'فاتورة شراء'); });
+  if(isImp) return; /* لا قيود كشف مورد بالدينار ولا تغيير رصيد المورد للاستيراد */
   ledger.unshift({supplier_id:body.supplier_id,entry_date:body.purchase_date,entry_type:'purchase',/* (0125) رقم النظام أولاً ثم رقم المورد */description:saved.purchase_no?`فاتورة شراء رقم ${saved.purchase_no}`:(body.invoice_no?`فاتورة شراء رقم ${body.invoice_no}`:'فاتورة شراء'),debit:0,credit:Number(body.total),reference_table:'pos_purchases',reference_id:saved.id,created_at:new Date().toISOString()});
   if(Number(body.paid_amount)>0){
     ledger.unshift({supplier_id:body.supplier_id,entry_date:body.purchase_date,entry_type:'payment',description:'دفعة على فاتورة شراء',debit:Number(body.paid_amount),credit:0,reference_table:'pos_purchases',reference_id:saved.id,created_at:new Date().toISOString()});
@@ -9272,7 +9277,25 @@ function updatePurchaseTotal(){
   });
   const discount=moneyVal(q('purchaseDiscount').value);
   /* المستحق للمورد = الأساسي ناقص الخصم — التكاليف الإضافية لا تُحمَّل عليه */
-  q('purchaseTotal').textContent=money(Math.max(0, subtotal-discount));
+  const isImp=!!q('purchaseIsImport')?.checked;
+  if(isImp){
+    /* 🌍 الاستيراد: القيم المُدخَلة بالعملة الأجنبية. الدين بالعملة فقط؛
+       «المستحق للمورد» = (الفاتورة بالعملة − المسدَّد خالص). نعرض أيضاً مكافئ الدينار. */
+    const label=purchaseImportCurLabel()||'عملة';
+    const rate=parseFloat(String(q('purchaseFxRate')?.value||'').replace(',','.'));
+    const fTotal=Math.max(0, subtotal-discount);
+    if(q('purchaseForeignTotal')) q('purchaseForeignTotal').value = fTotal>0 ? money(fTotal) : '';
+    const paid=parseFloat(String(q('purchaseForeignPaid')?.value||'').replace(',','.'))||0;
+    const remF=Math.max(0, fTotal-paid);
+    if(rate>0){
+      const lyd=fTotal*rate;
+      q('purchaseTotal').innerHTML=money(remF)+' '+label+' <span style="font-size:.6em;font-weight:400;color:var(--muted)">(الفاتورة '+money(fTotal)+' '+label+' ≈ '+money(lyd)+' د)</span>';
+    } else {
+      q('purchaseTotal').innerHTML=money(remF)+' '+label+' <span style="font-size:.6em;font-weight:400;color:var(--warn)">(أدخل سعر الصرف)</span>';
+    }
+  } else {
+    q('purchaseTotal').textContent=money(Math.max(0, subtotal-discount));
+  }
   /* التكاليف الإضافية: توزيع بالتساوي حسب الكمية — عرض توضيحي فقط (الحساب خادمي) */
   const extra=q('purchaseExtraCost')?moneyVal(q('purchaseExtraCost').value):0;
   const hint=q('purchaseExtraHint'); if(hint){
@@ -9284,6 +9307,7 @@ function updatePurchaseTotal(){
       hint.style.display=''; hint.innerHTML='أضف أصنافاً أولاً حتى تُوزَّع التكاليف الإضافية عليها.';
     } else hint.style.display='none';
   }
+  if(isImp) try{ updatePurchaseForeignHint(); }catch(_e){}
 }
 /* 0450: updateStock (الشراء) أُزيل — كود ميت غير ذرّي؛ حفظ الشراء يمر عبر
    post_purchase_transaction الذرّي منذ 0047. */
@@ -13173,31 +13197,41 @@ function resetPurchaseForm(){
 }
 
 /* 🌍 (العملة والاستيراد) إظهار/إخفاء لوحة الاستيراد */
+/* عملة الاستيراد المختارة (للعرض): دولار/يورو أو فارغ */
+function purchaseImportCur(){ return (!!q('purchaseIsImport')?.checked) ? (q('purchaseFxCurrency')?.value||'') : ''; }
+function purchaseImportCurLabel(){ const c=purchaseImportCur(); return c==='USD'?'دولار':(c==='EUR'?'يورو':''); }
 function onPurchaseImportToggle(){
   const on=!!q('purchaseIsImport')?.checked;
   if(q('purchaseImportPanel')) q('purchaseImportPanel').style.display=on?'':'none';
+  /* عند الاستيراد: «سعر الشراء» يُدخَل بالعملة الأجنبية (دولار/يورو)، والدينار
+     يُحسب تلقائياً × سعر الصرف. نوضّح ذلك في رأس العمود لئلا يلتبس على المستخدم. */
+  const lbl=purchaseImportCurLabel();
+  if(q('purchaseCostHead')) q('purchaseCostHead').innerHTML = on ? ('سعر الشراء <span style="color:var(--blue)">('+(lbl||'بالعملة')+')</span>') : 'سعر الشراء';
+  if(q('purchaseLineHead')) q('purchaseLineHead').innerHTML = on ? ('الإجمالي <span style="color:var(--blue)">('+(lbl||'بالعملة')+')</span>') : 'الإجمالي';
+  updatePurchaseTotal();
   if(on) updatePurchaseForeignHint();
 }
-/* يحسب إجمالي الفاتورة بالعملة من إجمالي البضاعة بالدينار ÷ سعر الصرف (توضيح حيّ) */
+/* 🌍 توضيح حيّ: الأسعار المُدخَلة بالعملة الأجنبية؛ الدينار = العملة × سعر الصرف.
+   الفاتورة بالعملة = (مجموع الأصناف − الخصم)؛ المسدَّد خالص؛ الباقي دَين بالعملة. */
 function updatePurchaseForeignHint(){
   const hint=q('purchaseImportHint'); if(!hint) return;
   const cur=q('purchaseFxCurrency')?.value||'';
   const rate=parseFloat(String(q('purchaseFxRate')?.value||'').replace(',','.'));
   const label=cur==='USD'?'دولار':'يورو';
   let items=[]; try{ items=getPurchaseItems(); }catch(_e){ items=[]; }
-  const subtotal=(items||[]).reduce((a,x)=>a+Number(x.line_total||0),0);
-  if(rate>0 && subtotal>0){
-    const foreign=subtotal/rate;
-    const ftRaw=parseFloat(String(q('purchaseForeignTotal')?.value||'').replace(',','.'));
-    const total=ftRaw>0?ftRaw:foreign;
+  const fSub=(items||[]).reduce((a,x)=>a+Number(x.line_total||0),0);
+  const disc=moneyVal(q('purchaseDiscount')?.value||0);
+  const fTotal=Math.max(0, fSub-disc);
+  const fmt=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:2});
+  if(rate>0 && fTotal>0){
+    const lyd=fTotal*rate;
     const paid=parseFloat(String(q('purchaseForeignPaid')?.value||'').replace(',','.'))||0;
-    const rem=Math.max(0,total-paid);
-    const fmt=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:2});
-    hint.textContent='تكلفة البضاعة بالعملة ≈ '+fmt(foreign)+' '+label+' (إجمالي الدينار ÷ '+rate+'). '
-      + (paid>0?('مسدَّد '+fmt(paid)+' · '):'')
-      + 'يبقى ديناً آجلاً باسم المورد ≈ '+fmt(rem)+' '+label+'. تُسجَّل تكلفة كل صنف بالعملة تلقائياً.';
+    const rem=Math.max(0,fTotal-paid);
+    hint.innerHTML='الفاتورة بالعملة <b>'+fmt(fTotal)+' '+label+'</b> × سعر الصرف '+rate+' ≈ <b>'+fmt(lyd)+' دينار</b> (تكلفة المخزون). '
+      + (paid>0?('مسدَّد خالص '+fmt(paid)+' '+label+' · '):'')
+      + 'يبقى دَيناً آجلاً باسم المورد <b>'+fmt(rem)+' '+label+'</b> (بلا دَين بالدينار).';
   }else{
-    hint.textContent='أدخل سعر الصرف لتُحسب تكلفة كل صنف بالعملة الأجنبية (= سعر الشراء بالدينار ÷ سعر الصرف). تُستعمل لاحقاً في اقتراح السعر وتقرير الربح بالعملة.';
+    hint.textContent='أدخل «سعر الشراء» لكل صنف بالعملة الأجنبية وسعر الصرف المعتمد؛ يُحسب الدينار تلقائياً لتسعير المخزون، ويبقى دَين المورد بالعملة فقط.';
   }
 }
 
@@ -13948,13 +13982,13 @@ async function openPurchaseForEdit(id){
     /* 🌍 (العملة والاستيراد) عرض بيانات الاستيراد للمرجع عند التعديل.
        ملاحظة المرحلة الأولى: تعديل فاتورة استيراد لا يعيد حساب تكلفة العملة
        (مسار التعديل منفصل) — القيم تُعرض للاطلاع فقط. */
+    /* عند التعديل: بنود الفاتورة مخزّنة بالدينار (محوّلة وقت الإنشاء). لذا نُبقي
+       مربّع الاستيراد غير مفعّل حتى لا تُعرض الأسعار الدينارية كأنها بالعملة؛
+       تعديل فاتورة الاستيراد غير مدعوم في المرحلة الأولى (البيانات محفوظة كما هي). */
     if(q('purchaseIsImport')){
-      q('purchaseIsImport').checked=!!p.is_import;
-      if(q('purchaseFxCurrency')&&p.fx_currency) q('purchaseFxCurrency').value=p.fx_currency;
-      if(q('purchaseFxRate')) q('purchaseFxRate').value=p.fx_rate!=null?p.fx_rate:'';
-      if(q('purchaseForeignTotal')) q('purchaseForeignTotal').value=p.foreign_total!=null?p.foreign_total:'';
-      if(q('purchaseForeignPaid')) q('purchaseForeignPaid').value='';
+      q('purchaseIsImport').checked=false;
       onPurchaseImportToggle();
+      if(p.is_import) toast('هذه فاتورة استيراد (بالعملة) — التعديل يعرض القيم بالدينار؛ تعديل بيانات الاستيراد غير مدعوم حالياً','warn');
     }
     updatePurchaseTotal();
     await loadPurchaseEmbeddedPayment(id);
@@ -14011,7 +14045,33 @@ q('purchaseForm').addEventListener('submit', async e=>{
   try{
     showLoading(true);
     updatePurchaseTotal();
-    const subtotal=items.reduce((a,x)=>a+x.line_total,0); const discount=moneyVal(q('purchaseDiscount').value); const total=Math.max(0, subtotal-discount);
+    /* 🌍 (العملة والاستيراد) فاتورة استيراد: الأسعار تُدخَل بالعملة الأجنبية.
+       نحوّلها للدينار (× سعر الصرف المعتمد) لتسعير المخزون، ونحتفظ بالقيم بالعملة
+       للدين. دَين المورد يبقى بالعملة فقط — لا دَين بالدينار (الخادم يتكفّل).
+       (المرحلة الأولى: الاستيراد عند الإنشاء فقط؛ مسار التعديل منفصل.) */
+    const isImport=!!q('purchaseIsImport')?.checked && !editingPurchaseId;
+    const rawSubtotal=items.reduce((a,x)=>a+x.line_total,0);
+    const rawDiscount=moneyVal(q('purchaseDiscount').value);
+    let subtotal, discount, total;            // دائماً بالدينار في body
+    let fxCur='', fxRate=0, foreignTotal=0, foreignPaid=0;
+    if(isImport){
+      fxCur=q('purchaseFxCurrency')?.value||'';
+      fxRate=parseFloat(String(q('purchaseFxRate')?.value||'').replace(',','.'));
+      if(fxCur!=='EUR'&&fxCur!=='USD'){toast('اختر عملة الاستيراد (يورو/دولار)','warn'); window.__busy=false; showLoading(false); return;}
+      if(!(fxRate>0)){toast('أدخل سعر الصرف المعتمد في الفاتورة (أكبر من صفر)','warn'); window.__busy=false; showLoading(false); return;}
+      foreignTotal=+Math.max(0, rawSubtotal-rawDiscount).toFixed(2);
+      const fpRaw=String(q('purchaseForeignPaid')?.value||'').replace(',','.').trim();
+      foreignPaid=fpRaw? parseFloat(fpRaw) : 0;
+      if(isNaN(foreignPaid)||foreignPaid<0){toast('الدفعة بالعملة غير صحيحة','warn'); window.__busy=false; showLoading(false); return;}
+      if(foreignPaid>foreignTotal+1e-6){toast('الدفعة بالعملة أكبر من إجمالي الفاتورة بالعملة','warn'); window.__busy=false; showLoading(false); return;}
+      /* تحويل بنود الفاتورة للدينار (تكلفة المخزون المبدئية) مع حفظ تكلفة العملة */
+      items.forEach(it=>{ const f=Number(it.unit_cost||0); it.foreign_unit_cost=+f.toFixed(4); it.unit_cost=+(f*fxRate).toFixed(4); it.line_total=+(Number(it.qty||0)*it.unit_cost).toFixed(2); });
+      subtotal=+(rawSubtotal*fxRate).toFixed(2);
+      discount=+(rawDiscount*fxRate).toFixed(2);
+      total=+(foreignTotal*fxRate).toFixed(2);
+    } else {
+      subtotal=rawSubtotal; discount=rawDiscount; total=Math.max(0, subtotal-discount);
+    }
     /* (0140) الدفع خارج الفاتورة: تُحفظ دَيناً بالكامل — p_payment لم يُعد
        يُرسل، وبعد الحفظ تفتح نافذة «دفعة للمورد» جاهزة (الجديد فقط) */
     validateAccountingForPurchase(total);
@@ -14022,29 +14082,9 @@ q('purchaseForm').addEventListener('submit', async e=>{
     const extraCost=q('purchaseExtraCost')?moneyVal(q('purchaseExtraCost').value):0;
     body.extra_cost=extraCost;
     body.extra_cost_note=(q('purchaseExtraNote')?.value||'').trim()||null;
-    /* 🌍 (العملة والاستيراد) فاتورة استيراد: عملة + سعر صرف يوم الشراء.
-       تكلفة الصنف بالعملة = سعر الشراء بالدينار ÷ سعر الصرف (أساس تقرير الربح
-       بالعملة واقتراح السعر لاحقاً). المحلي لا يتأثّر إطلاقاً. */
-    const isImport=!!q('purchaseIsImport')?.checked;
-    /* المرحلة الأولى: حقول الاستيراد تُسجَّل عند الإنشاء فقط (مسار التعديل منفصل
-       ولا يعيد حساب تكلفة العملة) — فلا نُربك دالة التعديل بحقول لا تقرؤها. */
-    if(isImport && !editingPurchaseId){
-      body.is_import=true;
-      const fxCur=q('purchaseFxCurrency')?.value||'';
-      const fxRate=parseFloat(String(q('purchaseFxRate')?.value||'').replace(',','.'));
-      if(fxCur!=='EUR'&&fxCur!=='USD'){toast('اختر عملة الاستيراد (يورو/دولار)','warn'); window.__busy=false; showLoading(false); return;}
-      if(!(fxRate>0)){toast('أدخل سعر الصرف يوم الشراء (أكبر من صفر)','warn'); window.__busy=false; showLoading(false); return;}
-      body.fx_currency=fxCur;
-      body.fx_rate=fxRate;
-      const ftRaw=String(q('purchaseForeignTotal')?.value||'').replace(',','.').trim();
-      body.foreign_total=ftRaw? parseFloat(ftRaw) : +(subtotal/fxRate).toFixed(2);
-      /* الدفعة المسددة بالعملة (اختيارية): الباقي يبقى ديناً آجلاً باسم المورد بالعملة */
-      const fpRaw=String(q('purchaseForeignPaid')?.value||'').replace(',','.').trim();
-      const fpaid=fpRaw? parseFloat(fpRaw) : 0;
-      if(fpaid<0 || isNaN(fpaid)){toast('الدفعة بالعملة غير صحيحة','warn'); window.__busy=false; showLoading(false); return;}
-      if(fpaid>Number(body.foreign_total||0)+1e-6){toast('الدفعة بالعملة أكبر من إجمالي الفاتورة بالعملة','warn'); window.__busy=false; showLoading(false); return;}
-      if(fpaid>0) body.foreign_paid=fpaid;
-      items.forEach(it=>{ it.foreign_unit_cost=+(Number(it.unit_cost||0)/fxRate).toFixed(4); });
+    if(isImport){
+      body.is_import=true; body.fx_currency=fxCur; body.fx_rate=fxRate;
+      body.foreign_total=foreignTotal; if(foreignPaid>0) body.foreign_paid=foreignPaid;
     }
     let purchaseId=editingPurchaseId;
     if(!editingPurchaseId){
@@ -14060,8 +14100,14 @@ q('purchaseForm').addEventListener('submit', async e=>{
       refreshParts(['products'],{silent:true}).catch(()=>{});
       /* (0140) الفاتورة دَيناً بالكامل — نافذة الدفع تفتح جاهزة: المورد
          والفاتورة واليوم والإجمالي. إغلاقها قرار مشروع: الدفع متاح دائماً
-         من زر «دفعة للمورد» في هذه القائمة وفي مشاهدة الفاتورة. */
-      openSupplierPaymentModal({purchaseId:saved.id, afterPurchase:true});
+         من زر «دفعة للمورد» في هذه القائمة وفي مشاهدة الفاتورة.
+         🌍 الاستيراد: لا نفتح نافذة الدفع بالدينار (لا دَين بالدينار)؛ الدين
+         بالعملة يُسدَّد لاحقاً من تبويب «العملة والاستيراد». */
+      if(isImport){
+        toast('فاتورة استيراد: الدين بالعملة ('+(fxCur||'')+') سُجِّل باسم المورد — يُسدَّد من تبويب «العملة والاستيراد»','success');
+      } else {
+        openSupplierPaymentModal({purchaseId:saved.id, afterPurchase:true});
+      }
       return;
     }
     /* 🔒 متابعة 1b: تعديل فاتورة الشراء الآن نداء RPC ذرّي واحد (0063).

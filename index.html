@@ -23,7 +23,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="app.css?v=20261230-1730">
+<link rel="stylesheet" href="app.css?v=20261230-1802">
 </head>
 <body class="auth-locked">
   <header>
@@ -731,12 +731,12 @@
                 </label>
                 <div id="purchaseImportPanel" style="display:none;margin-top:10px">
                   <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
-                    <div><label class="mini">العملة</label><select id="purchaseFxCurrency" onchange="updatePurchaseForeignHint()"><option value="EUR">يورو EUR</option><option value="USD">دولار USD</option></select></div>
-                    <div><label class="mini">سعر الصرف يوم الشراء <span class="mini">(دينار لكل وحدة)</span></label><input id="purchaseFxRate" type="text" inputmode="decimal" class="ltr" style="width:140px;text-align:center" oninput="updatePurchaseForeignHint()" placeholder="مثال 12.35"></div>
-                    <div><label class="mini">إجمالي الفاتورة بالعملة <span class="mini">(اختياري)</span></label><input id="purchaseForeignTotal" type="text" inputmode="decimal" class="ltr" style="width:140px;text-align:center" placeholder="يُحسب تلقائياً"></div>
-                    <div><label class="mini">الدفعة المسددة بالعملة <span class="mini">(اختياري)</span></label><input id="purchaseForeignPaid" type="text" inputmode="decimal" class="ltr" style="width:140px;text-align:center" oninput="updatePurchaseForeignHint()" placeholder="0"></div>
+                    <div><label class="mini">العملة</label><select id="purchaseFxCurrency" onchange="onPurchaseImportToggle()"><option value="EUR">يورو EUR</option><option value="USD">دولار USD</option></select></div>
+                    <div><label class="mini">سعر الصرف المعتمد في الفاتورة <span class="mini">(دينار لكل وحدة عملة)</span></label><input id="purchaseFxRate" type="text" inputmode="decimal" class="ltr" style="width:160px;text-align:center" oninput="updatePurchaseTotal();updatePurchaseForeignHint()" placeholder="مثال 12.35"></div>
+                    <div><label class="mini">إجمالي الفاتورة بالعملة <span class="mini">(يُحسب تلقائياً)</span></label><input id="purchaseForeignTotal" type="text" class="ltr" style="width:140px;text-align:center;background:var(--table-head)" readonly tabindex="-1" placeholder="—"></div>
+                    <div><label class="mini">الدفعة المسددة بالعملة <span class="mini">(خالص — اختياري)</span></label><input id="purchaseForeignPaid" type="text" inputmode="decimal" class="ltr" style="width:140px;text-align:center" oninput="updatePurchaseTotal();updatePurchaseForeignHint()" placeholder="0"></div>
                   </div>
-                  <div class="mini" id="purchaseImportHint" style="margin-top:8px;color:var(--muted)">تُسجَّل تكلفة كل صنف بالعملة الأجنبية = سعر الشراء بالدينار ÷ سعر الصرف. والباقي بعد الدفعة يبقى ديناً آجلاً باسم المورد بالعملة (تبويب «العملة والاستيراد»).</div>
+                  <div class="mini" id="purchaseImportHint" style="margin-top:8px;color:var(--muted)">أدخل «سعر الشراء» لكل صنف بالعملة الأجنبية؛ يُحسب الدينار تلقائياً × سعر الصرف لتسعير المخزون. دَين المورد يبقى بالعملة فقط (لا دَين بالدينار)؛ والمسدَّد الآن «خالص» والباقي آجل بالعملة.</div>
                 </div>
               </div>
             </div>
@@ -747,7 +747,7 @@
             </div>
             <div class="table-scroll">
               <table>
-                <thead><tr><th data-min="120">اختيار المنتج / الكود</th><th data-min="160">اسم المنتج</th><th data-min="90">العلامة التجارية</th><th data-min="90">الموديل</th><th data-min="70">الكمية</th><th data-min="100">سعر الشراء</th><th data-min="100">الإجمالي</th><th data-noresize></th></tr></thead>
+                <thead><tr><th data-min="120">اختيار المنتج / الكود</th><th data-min="160">اسم المنتج</th><th data-min="90">العلامة التجارية</th><th data-min="90">الموديل</th><th data-min="70">الكمية</th><th data-min="100" id="purchaseCostHead">سعر الشراء</th><th data-min="100" id="purchaseLineHead">الإجمالي</th><th data-noresize></th></tr></thead>
                 <tbody id="purchaseItemsBody"></tbody>
               </table>
             </div>
@@ -2329,6 +2329,6 @@ window.BarcodeCam = {
 
 </script>
 <!-- BCAM:END -->
-<script src="app.js?v=20261230-1730"></script>
+<script src="app.js?v=20261230-1802"></script>
 </body>
 </html>
