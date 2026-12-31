@@ -256,7 +256,7 @@
 /* ════════════════ إعداد ════════════════ */
 const SUPABASE_URL="https://kkqbkumobeimwuscxztu.supabase.co";
 const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0";
-const APP_VER="1.5 (20261231)";
+const APP_VER="1.6 (20261231)";
 const CURRENCY="د.ل";
 document.getElementById('verLabel').textContent=APP_VER;
 
@@ -356,7 +356,7 @@ function setupWebPush(){
     try{
       await OneSignal.init({
         appId: ONESIGNAL_APP_ID,
-        serviceWorkerPath: 'benamor-sales-system/assets/push/OneSignalSDKWorker.js',
+        serviceWorkerPath: '/benamor-sales-system/assets/push/OneSignalSDKWorker.js',
         serviceWorkerParam: { scope: '/benamor-sales-system/assets/push/' }
       });
       const bell=q('bellBtn');
