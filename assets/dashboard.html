@@ -150,6 +150,13 @@
   .totrow .lbl{ color:var(--muted); font-weight:700; } .totrow .v{ direction:ltr; font-weight:800; }
   .totrow.big{ font-size:17px; } .totrow.big .v{ color:#bfe7ff; }
   .totrow.due .v{ color:var(--warn); } .totrow.paid .v{ color:var(--good); }
+
+  /* ===== reports ===== */
+  .rng{ display:flex; gap:8px; align-items:center; margin:6px 0 4px; flex-wrap:wrap; }
+  .rng label{ margin:0; min-width:28px; }
+  .rng input[type=date]{ flex:1; min-width:130px; padding:10px; }
+  .rtbl td.num{ font-weight:800; } .rtbl .prof{ color:#bbf3cf; } .rtbl .prof.neg{ color:#ffb4b4; }
+  .rtbl .cnt{ color:var(--muted); font-weight:700; }
 </style>
 </head>
 <body>
@@ -179,6 +186,7 @@
         <div class="t"><b>لوحة المنظومة</b><span id="whoLine"></span></div>
       </div>
       <div class="spacer"></div>
+      <button class="iconbtn sm" id="repBtn" title="التقارير">📊 تقارير</button>
       <button class="iconbtn sm" id="invBtn" title="الفواتير">📄 الفواتير</button>
       <button class="iconbtn sm" id="refreshBtn" title="تحديث"><span class="spin-ic">🔄</span></button>
       <button class="iconbtn sm" onclick="doLogout()" title="خروج">خروج</button>
@@ -190,6 +198,31 @@
       <div class="load">جارٍ تحميل البيانات…</div>
     </div>
     <div class="updated" id="updatedLine"></div>
+  </div>
+</div>
+
+<!-- ═══════ REPORTS (view only) ═══════ -->
+<div id="repScreen" class="hidden">
+  <div class="topbar">
+    <div class="in">
+      <button class="iconbtn sm" id="repBack" title="رجوع">⟶ رجوع</button>
+      <div class="brand" style="margin-inline-start:4px"><div class="t"><b>تقرير المبيعات والأرباح</b><span id="repSub"></span></div></div>
+      <div class="spacer"></div>
+      <button class="iconbtn sm" id="repRefresh" title="تحديث"><span class="spin-ic">🔄</span></button>
+    </div>
+  </div>
+  <div class="wrap">
+    <div class="seg" style="margin-top:14px">
+      <button id="rpToday" onclick="setRepPeriod('today')">اليوم</button>
+      <button id="rpWeek" onclick="setRepPeriod('week')">أسبوع</button>
+      <button id="rpMonth" class="on" onclick="setRepPeriod('month')">هذا الشهر</button>
+      <button id="rpCustom" onclick="setRepPeriod('custom')">مخصّص</button>
+    </div>
+    <div id="rpCustomRow" class="hidden">
+      <div class="rng"><label>من</label><input type="date" id="rpFrom"><label>إلى</label><input type="date" id="rpTo"></div>
+      <button class="primary" style="margin-top:4px" onclick="runCustomReport()">عرض التقرير</button>
+    </div>
+    <div id="repBody"><div class="load">اختر المدة…</div></div>
   </div>
 </div>
 
@@ -221,7 +254,7 @@
 /* ════════════════ إعداد ════════════════ */
 const SUPABASE_URL="https://kkqbkumobeimwuscxztu.supabase.co";
 const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0";
-const APP_VER="1.1 (20261231)";
+const APP_VER="1.2 (20261231)";
 const CURRENCY="د.ل";
 document.getElementById('verLabel').textContent=APP_VER;
 
@@ -578,8 +611,103 @@ function checkDeepLink(){
 // يستدعيه التطبيق عند الضغط على إشعار: window.openInvoiceFromApp('<id>','sale')
 window.openInvoiceFromApp=function(id,type){ if(session.token){ openInvDetail(id, type==='purchase'?'purchase':'sale'); } };
 
+/* ════════════════ تقرير المبيعات والأرباح (قراءة فقط) ════════════════ */
+let repBusy=false, repLast={from:null,to:null,label:''};
+function addDays(str,n){ const d=new Date(str+'T00:00:00'); d.setDate(d.getDate()+n); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function repRange(p){
+  const today=todayStr();
+  if(p==='today') return {from:today,to:today,label:'اليوم'};
+  if(p==='week')  return {from:addDays(today,-6),to:today,label:'آخر 7 أيام'};
+  return {from:monthStart(),to:today,label:'هذا الشهر'};
+}
+function showRepScreen(){ q('dashScreen').classList.add('hidden'); q('repScreen').classList.remove('hidden'); window.scrollTo(0,0); }
+function repBack(){ q('repScreen').classList.add('hidden'); q('dashScreen').classList.remove('hidden'); }
+function openReports(){ showRepScreen(); setRepPeriod('month'); }
+function setRepPeriod(p){
+  q('rpToday').classList.toggle('on',p==='today'); q('rpWeek').classList.toggle('on',p==='week');
+  q('rpMonth').classList.toggle('on',p==='month'); q('rpCustom').classList.toggle('on',p==='custom');
+  if(p==='custom'){ q('rpCustomRow').classList.remove('hidden');
+    if(!q('rpFrom').value) q('rpFrom').value=monthStart();
+    if(!q('rpTo').value) q('rpTo').value=todayStr();
+    q('repBody').innerHTML='<div class="empty">اختر «من» و«إلى» ثم اضغط «عرض التقرير».</div>'; return; }
+  q('rpCustomRow').classList.add('hidden');
+  const r=repRange(p); loadReport(r.from,r.to,r.label);
+}
+function runCustomReport(){
+  const f=q('rpFrom').value, t=q('rpTo').value;
+  if(!f||!t){ toast('اختر التاريخين','err'); return; }
+  if(f>t){ toast('«من» بعد «إلى»','err'); return; }
+  loadReport(f,t,'مدة مخصّصة');
+}
+async function fetchItemsForSales(ids){
+  let out=[];
+  for(let i=0;i<ids.length;i+=80){
+    const chunk=ids.slice(i,i+80);
+    const rows=await rest(`pos_sale_items?select=sale_id,qty,line_total,unit_cost_at_sale&sale_id=in.(${chunk.join(',')})&limit=100000`).catch(()=>[]);
+    out=out.concat(rows||[]);
+  }
+  return out;
+}
+async function loadReport(from,to,label){
+  if(repBusy) return; repBusy=true; repLast={from,to,label};
+  q('repRefresh').classList.add('spinning'); q('repBody').innerHTML='<div class="load">جارٍ حساب التقرير…</div>';
+  try{
+    await ensureLocs();
+    const sales=await restAll('pos_sales','id,total,location_id,sale_date',`&sale_date=gte.${from}&sale_date=lte.${to}&status=neq.cancelled`);
+    const salesTotal=sales.reduce((a,s)=>a+Number(s.total||0),0);
+    const invCount=sales.length;
+    const agg=new Map();
+    const touch=loc=>{ if(!agg.has(loc)) agg.set(loc,{sales:0,profit:0,count:0}); return agg.get(loc); };
+    sales.forEach(s=>{ const a=touch(s.location_id||'—'); a.sales+=Number(s.total||0); a.count++; });
+    let profit=null, profitPartial=false;
+    if(invCount>0 && invCount<=3000){
+      const saleLoc=new Map(sales.map(s=>[s.id, s.location_id||'—']));
+      const items=await fetchItemsForSales(sales.map(s=>s.id));
+      profit=0;
+      items.forEach(it=>{ const p=Number(it.line_total||0)-Number(it.qty||0)*Number(it.unit_cost_at_sale||0);
+        profit+=p; touch(saleLoc.get(it.sale_id)||'—').profit+=p; });
+    } else if(invCount>3000){ profitPartial=true; }
+    const branches=[...agg.entries()].map(([id,a])=>({name:locMap.get(id)||'—',...a})).sort((x,y)=>y.sales-x.sales);
+    renderReport({from,to,label,salesTotal,invCount,profit,profitPartial,branches});
+    q('repSub').textContent=label;
+  }catch(e){ q('repBody').innerHTML='<div class="card" style="margin-top:12px"><div class="err">تعذّر: '+esc(String(e&&e.message||e))+'</div></div>'; }
+  finally{ repBusy=false; q('repRefresh').classList.remove('spinning'); }
+}
+function renderReport(d){
+  const avg=d.invCount? d.salesTotal/d.invCount : 0;
+  const rows=d.branches.length? d.branches.map(b=>{
+    const neg=Number(b.profit||0)<0;
+    return `<tr><td class="b">${esc(b.name)}</td>
+      <td class="num">${money(b.sales)}</td>
+      <td class="num prof ${neg?'neg':''}">${d.profit==null?'—':money(b.profit)}</td>
+      <td class="num cnt">${b.count}</td></tr>`;
+  }).join('') : '<tr><td colspan="4" class="empty">لا مبيعات في هذه المدة.</td></tr>';
+  q('repBody').innerHTML=`
+    <div class="cap" style="margin-top:14px">تقرير <b>${esc(d.label)}</b> <span class="dim" style="font-size:11px">· ${esc(d.from)} ← ${esc(d.to)}</span></div>
+    <div class="kpis">
+      ${kpi('blue','💰','إجمالي المبيعات', money(d.salesTotal), CURRENCY)}
+      ${kpi('green','📈','ربح البضاعة', d.profit==null?'—':money(d.profit), d.profit==null?'':CURRENCY)}
+      ${kpi('amber','🧾','عدد الفواتير', String(d.invCount), '')}
+      ${kpi('purple','🧮','متوسط الفاتورة', money(avg), CURRENCY)}
+    </div>
+    ${d.profitPartial?'<p class="dim" style="font-size:11.5px;margin-top:10px">⚠️ المدة كبيرة (أكثر من 3000 فاتورة) — لم يُحسب الربح. اختر مدة أقصر.</p>':''}
+    <div class="sec-title"><span class="ic">🏬</span> حسب الفرع</div>
+    <div class="card">
+      <table class="itbl rtbl"><thead><tr><th>الفرع</th><th class="num">المبيعات</th><th class="num">الربح</th><th class="num">الفواتير</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+    </div>
+    <p class="dim" style="font-size:11px;margin-top:14px;line-height:1.8">
+      • ربح البضاعة = بيع الأصناف − تكلفتها وقت البيع؛ الفواتير المهاجَرة بلا أصناف تظهر بربح 0.<br>
+      • المبيعات تستثني الفواتير الملغاة · حسب تاريخ الفاتورة.
+    </p>
+    <div style="height:30px"></div>`;
+}
+
 /* ════════════════ إقلاع ════════════════ */
 q('invBtn').addEventListener('click',()=>openInvoices('sale'));
+q('repBtn').addEventListener('click',openReports);
+q('repBack').addEventListener('click',repBack);
+q('repRefresh').addEventListener('click',()=>{ if(repLast.from) loadReport(repLast.from,repLast.to,repLast.label); });
 q('invBack').addEventListener('click',invBackAction);
 q('invRefresh').addEventListener('click',()=>{ if(q('invDetail').classList.contains('hidden')) loadInvList(true); });
 q('invSearch').addEventListener('input',()=>{ clearTimeout(window._invT); window._invT=setTimeout(renderInvList,180); });
