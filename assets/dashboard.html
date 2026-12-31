@@ -120,6 +120,36 @@
 
   @media(max-width:860px){ .kpis{ grid-template-columns:repeat(2,1fr); } .lists{ grid-template-columns:1fr; } }
   @media(max-width:360px){ .kpi .val{ font-size:20px; } }
+
+  /* ===== invoices viewer ===== */
+  .doc.click{ cursor:pointer; border-radius:12px; padding:11px 8px; transition:background .12s; }
+  .doc.click:active{ background:var(--card2); }
+  .seclink{ font-size:11.5px; color:var(--blue); font-weight:700; cursor:pointer; }
+  .seg{ display:flex; gap:8px; margin:14px 0 10px; }
+  .seg button{ flex:1; border:1px solid var(--border); background:var(--card); color:var(--muted);
+    border-radius:12px; padding:11px; font-weight:800; font-size:14px; cursor:pointer; font-family:inherit; }
+  .seg button.on{ color:#04243a; background:linear-gradient(135deg,var(--blue),var(--indigo)); border-color:transparent; }
+  .srch{ position:relative; margin-bottom:12px; }
+  .srch input{ padding-inline-start:40px; }
+  .srch .mag{ position:absolute; inset-inline-start:13px; top:50%; transform:translateY(-50%); color:var(--dim); font-size:15px; }
+  .invhead{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .invhead .no{ font-size:18px; font-weight:800; direction:ltr; }
+  .invhead .st{ font-size:11px; padding:2px 9px; border-radius:999px; font-weight:800; }
+  .st.posted{ background:rgba(34,197,94,.15); color:var(--good); } .st.cancelled{ background:rgba(239,68,68,.15); color:var(--bad); }
+  .st.draft{ background:rgba(245,158,11,.15); color:var(--warn); }
+  .kv{ display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin-top:12px; font-size:13.5px; }
+  .kv .kk{ color:var(--muted); font-weight:700; } .kv .vv{ color:var(--txt); font-weight:700; }
+  .itbl{ width:100%; border-collapse:collapse; margin-top:6px; font-size:13px; }
+  .itbl th{ color:var(--dim); font-weight:700; font-size:11.5px; text-align:right; padding:7px 6px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  .itbl td{ padding:9px 6px; border-bottom:1px dashed var(--border); vertical-align:top; }
+  .itbl td.num,.itbl th.num{ direction:ltr; text-align:left; white-space:nowrap; }
+  .itbl tr:last-child td{ border-bottom:0; }
+  .itbl .pn{ font-weight:700; } .itbl .pc{ font-size:11px; color:var(--dim); direction:ltr; }
+  .totbox{ margin-top:14px; border-top:1px solid var(--border); padding-top:12px; }
+  .totrow{ display:flex; justify-content:space-between; padding:5px 2px; font-size:14px; }
+  .totrow .lbl{ color:var(--muted); font-weight:700; } .totrow .v{ direction:ltr; font-weight:800; }
+  .totrow.big{ font-size:17px; } .totrow.big .v{ color:#bfe7ff; }
+  .totrow.due .v{ color:var(--warn); } .totrow.paid .v{ color:var(--good); }
 </style>
 </head>
 <body>
@@ -149,6 +179,7 @@
         <div class="t"><b>لوحة المنظومة</b><span id="whoLine"></span></div>
       </div>
       <div class="spacer"></div>
+      <button class="iconbtn sm" id="invBtn" title="الفواتير">📄 الفواتير</button>
       <button class="iconbtn sm" id="refreshBtn" title="تحديث"><span class="spin-ic">🔄</span></button>
       <button class="iconbtn sm" onclick="doLogout()" title="خروج">خروج</button>
     </div>
@@ -162,11 +193,35 @@
   </div>
 </div>
 
+<!-- ═══════ INVOICES (view only) ═══════ -->
+<div id="invScreen" class="hidden">
+  <div class="topbar">
+    <div class="in">
+      <button class="iconbtn sm" id="invBack" title="رجوع">⟶ رجوع</button>
+      <div class="brand" style="margin-inline-start:4px"><div class="t"><b id="invTitle">الفواتير</b><span id="invSub"></span></div></div>
+      <div class="spacer"></div>
+      <button class="iconbtn sm" id="invRefresh" title="تحديث"><span class="spin-ic">🔄</span></button>
+    </div>
+  </div>
+  <div class="wrap">
+    <div id="invList">
+      <div class="seg">
+        <button id="segSale" class="on" onclick="setInvType('sale')">🧾 فواتير البيع</button>
+        <button id="segPur" onclick="setInvType('purchase')">📦 فواتير الشراء</button>
+      </div>
+      <div class="srch"><span class="mag">🔍</span>
+        <input id="invSearch" placeholder="بحث برقم الفاتورة أو الاسم أو التاريخ…" autocomplete="off"></div>
+      <div id="invBody"><div class="load">جارٍ التحميل…</div></div>
+    </div>
+    <div id="invDetail" class="hidden"></div>
+  </div>
+</div>
+
 <script>
 /* ════════════════ إعداد ════════════════ */
 const SUPABASE_URL="https://kkqbkumobeimwuscxztu.supabase.co";
 const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0";
-const APP_VER="1.0 (20261224)";
+const APP_VER="1.1 (20261231)";
 const CURRENCY="د.ل";
 document.getElementById('verLabel').textContent=APP_VER;
 
@@ -326,7 +381,7 @@ function renderDash(d){
 
   const salesHtml = d.latestSales.length ? d.latestSales.map(s=>{
     const due=Number(s.balance_due||0)>0.004;
-    return `<div class="doc"><div class="main">
+    return `<div class="doc click" onclick="openInvDetail('${s.id}','sale')"><div class="main">
         <div class="no">${esc(s.invoice_no||String(s.id).slice(0,8))}</div>
         <div class="meta">${esc(s.sale_date||'')} · ${esc(s._cust||'زبون نقدي')}${s._branch?' · <span class="chip">'+esc(s._branch)+'</span>':''}</div>
       </div><div class="right"><div class="amt in">${money(s.total)}</div>
@@ -335,7 +390,7 @@ function renderDash(d){
 
   const purHtml = d.latestPur.length ? d.latestPur.map(p=>{
     const due=Number(p.total||0)-Number(p.paid_amount||0)>0.004;
-    return `<div class="doc"><div class="main">
+    return `<div class="doc click" onclick="openInvDetail('${p.id}','purchase')"><div class="main">
         <div class="no">${esc(p.purchase_no||p.invoice_no||String(p.id).slice(0,8))}</div>
         <div class="meta">${esc(p.purchase_date||'')} · ${esc(p._sup||'مورّد')}${p._branch?' · <span class="chip">'+esc(p._branch)+'</span>':''}</div>
       </div><div class="right"><div class="amt out">${money(p.total)}</div>
@@ -363,11 +418,11 @@ function renderDash(d){
 
     <div class="lists">
       <div>
-        <div class="sec-title"><span class="ic">🧾</span> آخر فواتير البيع</div>
+        <div class="sec-title"><span class="ic">🧾</span> آخر فواتير البيع <span class="spacer"></span><span class="seclink" onclick="openInvoices('sale')">عرض الكل ⟵</span></div>
         <div class="card">${salesHtml}</div>
       </div>
       <div>
-        <div class="sec-title"><span class="ic">📦</span> آخر المشتريات</div>
+        <div class="sec-title"><span class="ic">📦</span> آخر المشتريات <span class="spacer"></span><span class="seclink" onclick="openInvoices('purchase')">عرض الكل ⟵</span></div>
         <div class="card">${purHtml}</div>
       </div>
       <div>
@@ -383,14 +438,158 @@ function renderDash(d){
     </p>`;
 }
 
+/* ════════════════ عارض الفواتير (قراءة فقط) ════════════════ */
+let invType='sale', invData={sale:null,purchase:null}, invBusy=false, detailFromList=false;
+function pmAr(pm){ return ({cash:'نقداً',bank_transfer:'تحويل بنكي',card:'بطاقة',mixed:'مختلط',credit:'آجل (دين)'})[pm]||pm||'—'; }
+function showInvScreen(){ q('dashScreen').classList.add('hidden'); q('invScreen').classList.remove('hidden'); window.scrollTo(0,0); }
+function showDash(){ q('invScreen').classList.add('hidden'); q('dashScreen').classList.remove('hidden'); }
+function updateSeg(){ q('segSale').classList.toggle('on',invType==='sale'); q('segPur').classList.toggle('on',invType==='purchase'); }
+
+async function ensureLocs(){
+  if(locMap.size) return;
+  try{ const locs=await restAll('pos_locations','id,name'); locMap=new Map((locs||[]).map(l=>[l.id,l.name])); }catch(_){}
+}
+
+function openInvoices(type){
+  invType=type||'sale'; detailFromList=false;
+  q('invDetail').classList.add('hidden'); q('invList').classList.remove('hidden');
+  q('invTitle').textContent='الفواتير'; q('invSub').textContent='';
+  updateSeg(); showInvScreen(); loadInvList();
+}
+function setInvType(type){ invType=type; updateSeg(); q('invSearch').value=''; if(invData[type]) renderInvList(); else loadInvList(); }
+
+async function loadInvList(force){
+  if(invBusy) return;
+  if(invData[invType] && !force){ renderInvList(); return; }
+  invBusy=true; q('invRefresh').classList.add('spinning'); q('invBody').innerHTML='<div class="load">جارٍ التحميل…</div>';
+  try{
+    await ensureLocs();
+    let rows;
+    if(invType==='sale'){
+      rows=await rest(`pos_sales?select=id,invoice_no,sale_date,location_id,customer_id,total,paid_amount,balance_due,status&order=sale_date.desc,created_at.desc&limit=300`);
+      const ids=[...new Set(rows.map(r=>r.customer_id).filter(Boolean))];
+      const list=ids.length? await rest(`pos_customers?select=id,name&id=in.(${ids.join(',')})`).catch(()=>[]):[];
+      const m=new Map((list||[]).map(c=>[c.id,c.name]));
+      rows.forEach(r=>{ r._name=m.get(r.customer_id)||'زبون نقدي'; r._branch=locMap.get(r.location_id)||''; r._date=r.sale_date||''; r._no=r.invoice_no||String(r.id).slice(0,8); });
+    }else{
+      rows=await rest(`pos_purchases?select=id,invoice_no,purchase_no,purchase_date,location_id,supplier_id,total,paid_amount,status&order=purchase_date.desc,created_at.desc&limit=300`);
+      const ids=[...new Set(rows.map(r=>r.supplier_id).filter(Boolean))];
+      const list=ids.length? await rest(`pos_suppliers?select=id,name&id=in.(${ids.join(',')})`).catch(()=>[]):[];
+      const m=new Map((list||[]).map(s=>[s.id,s.name]));
+      rows.forEach(r=>{ r._name=m.get(r.supplier_id)||'مورّد'; r._branch=locMap.get(r.location_id)||''; r._date=r.purchase_date||''; r._no=r.purchase_no||r.invoice_no||String(r.id).slice(0,8); r.balance_due=Number(r.total||0)-Number(r.paid_amount||0); });
+    }
+    invData[invType]=rows; renderInvList();
+  }catch(e){ q('invBody').innerHTML='<div class="card"><div class="err">تعذّر التحميل: '+esc(String(e&&e.message||e))+'</div></div>'; }
+  finally{ invBusy=false; q('invRefresh').classList.remove('spinning'); }
+}
+
+function renderInvList(){
+  const rows=invData[invType]||[]; const isSale=invType==='sale';
+  const term=q('invSearch').value.trim().toLowerCase();
+  const f=term? rows.filter(r=>(r._no+' '+r._name+' '+r._date+' '+money(r.total)).toLowerCase().includes(term)) : rows;
+  if(!f.length){ q('invBody').innerHTML='<div class="empty">لا نتائج.</div>'; return; }
+  q('invBody').innerHTML='<div class="card" style="padding:6px 10px">'+f.slice(0,300).map(r=>{
+    const due=Number(r.balance_due||0)>0.004;
+    return `<div class="doc click" onclick="openInvDetail('${r.id}','${invType}')"><div class="main">
+      <div class="no">${esc(r._no)}</div>
+      <div class="meta">${esc(r._date)} · ${esc(r._name)}${r._branch?' · <span class="chip">'+esc(r._branch)+'</span>':''}</div>
+    </div><div class="right"><div class="amt ${isSale?'in':'out'}">${money(r.total)}</div>
+      <div class="sub ${due?'due':'paid'}">${due?'متبقٍ '+money(r.balance_due):(isSale?'مدفوعة':'مسدَّدة')}</div></div></div>`;
+  }).join('')+'</div>'
+   +(f.length>300?'<div class="dim" style="text-align:center;font-size:11px;margin-top:10px">يُعرض أحدث 300 — استعمل البحث للعثور على الأقدم</div>':'');
+}
+
+async function openInvDetail(id,type){
+  detailFromList = !q('invScreen').classList.contains('hidden') && !q('invList').classList.contains('hidden');
+  invType=type; showInvScreen();
+  q('invList').classList.add('hidden'); q('invDetail').classList.remove('hidden');
+  q('invTitle').textContent = type==='sale'?'فاتورة بيع':'فاتورة شراء'; q('invSub').textContent='';
+  q('invDetail').innerHTML='<div class="load">جارٍ تحميل الفاتورة…</div>';
+  try{
+    await ensureLocs();
+    let h,items,party,pmLabel='';
+    if(type==='sale'){
+      h=(await rest(`pos_sales?select=*&id=eq.${id}`))[0]; if(!h) throw new Error('الفاتورة غير موجودة');
+      items=await rest(`pos_sale_items?select=product_code,product_name,qty,unit_price,line_total&sale_id=eq.${id}&order=created_at.asc`).catch(()=>[]);
+      if(h.customer_id){ const c=await rest(`pos_customers?select=name&id=eq.${h.customer_id}`).catch(()=>[]); party=c&&c[0]&&c[0].name; }
+      party=party||'زبون نقدي'; pmLabel=pmAr(h.payment_method);
+    }else{
+      h=(await rest(`pos_purchases?select=*&id=eq.${id}`))[0]; if(!h) throw new Error('الفاتورة غير موجودة');
+      items=await rest(`pos_purchase_items?select=product_code,product_name,qty,unit_cost,line_total&purchase_id=eq.${id}&order=created_at.asc`).catch(()=>[]);
+      if(h.supplier_id){ const s=await rest(`pos_suppliers?select=name&id=eq.${h.supplier_id}`).catch(()=>[]); party=s&&s[0]&&s[0].name; }
+      party=party||'مورّد';
+    }
+    renderInvDetail(type,h,items||[],party,locMap.get(h.location_id)||'—',pmLabel);
+  }catch(e){ q('invDetail').innerHTML='<div class="card" style="margin-top:14px"><div class="err">'+esc(String(e&&e.message||e))+'</div><button class="iconbtn" style="margin-top:12px" onclick="invBackAction()">رجوع</button></div>'; }
+}
+
+function renderInvDetail(type,h,items,party,branch,pmLabel){
+  const isSale=type==='sale';
+  const no=isSale?(h.invoice_no||String(h.id).slice(0,8)):(h.purchase_no||h.invoice_no||String(h.id).slice(0,8));
+  const date=isSale?h.sale_date:h.purchase_date;
+  const total=Number(h.total||0), paid=Number(h.paid_amount||0);
+  const bal=isSale?Number(h.balance_due||0):(total-paid);
+  const st=h.status||'posted'; const stAr={posted:'مرحّلة',cancelled:'ملغاة',draft:'مسودة'}[st]||st;
+  const itemsHtml=(items&&items.length)? items.map(it=>{
+    const up=isSale?Number(it.unit_price||0):Number(it.unit_cost||0);
+    return `<tr><td><div class="pn">${esc(it.product_name||'')}</div>${it.product_code?'<div class="pc">'+esc(it.product_code)+'</div>':''}</td>
+      <td class="num">${money(it.qty)}</td><td class="num">${money(up)}</td><td class="num">${money(it.line_total)}</td></tr>`;
+  }).join('') : '<tr><td colspan="4" class="empty">لا أصناف مسجّلة لهذه الفاتورة (قد تكون فاتورة مهاجَرة).</td></tr>';
+  q('invDetail').innerHTML=`
+    <div class="card" style="margin-top:14px">
+      <div class="invhead"><span class="no">${esc(no)}</span><span class="st ${esc(st)}">${esc(stAr)}</span></div>
+      <div class="kv">
+        <span class="kk">${isSale?'الزبون':'المورّد'}</span><span class="vv">${esc(party)}</span>
+        <span class="kk">التاريخ</span><span class="vv">${esc(date||'—')}</span>
+        <span class="kk">الفرع</span><span class="vv">${esc(branch)}</span>
+        ${isSale?`<span class="kk">طريقة الدفع</span><span class="vv">${esc(pmLabel)}</span>`:''}
+        ${h.notes?`<span class="kk">ملاحظات</span><span class="vv" style="white-space:pre-wrap">${esc(h.notes)}</span>`:''}
+      </div>
+    </div>
+    <div class="sec-title"><span class="ic">🧮</span> الأصناف <span class="hint">— ${items&&items.length?items.length+' صنف':'—'}</span></div>
+    <div class="card">
+      <table class="itbl"><thead><tr><th>الصنف</th><th class="num">الكمية</th><th class="num">${isSale?'السعر':'التكلفة'}</th><th class="num">الإجمالي</th></tr></thead>
+      <tbody>${itemsHtml}</tbody></table>
+      <div class="totbox">
+        <div class="totrow"><span class="lbl">المجموع الفرعي</span><span class="v">${money(h.subtotal)} ${CURRENCY}</span></div>
+        ${Number(h.discount||0)?`<div class="totrow"><span class="lbl">الخصم</span><span class="v">− ${money(h.discount)} ${CURRENCY}</span></div>`:''}
+        <div class="totrow big"><span class="lbl">الإجمالي</span><span class="v">${money(total)} ${CURRENCY}</span></div>
+        <div class="totrow paid"><span class="lbl">المدفوع</span><span class="v">${money(paid)} ${CURRENCY}</span></div>
+        ${bal>0.004?`<div class="totrow due"><span class="lbl">المتبقي</span><span class="v">${money(bal)} ${CURRENCY}</span></div>`:''}
+      </div>
+    </div>
+    <div style="height:30px"></div>`;
+}
+
+function invBackAction(){
+  if(!q('invDetail').classList.contains('hidden') && detailFromList){
+    q('invDetail').classList.add('hidden'); q('invList').classList.remove('hidden');
+    q('invTitle').textContent='الفواتير';
+  } else { showDash(); }
+}
+
+function checkDeepLink(){
+  try{
+    let p=new URLSearchParams(location.search||''); let id=p.get('inv'), t=p.get('t');
+    if(!id && location.hash){ const hh=new URLSearchParams(location.hash.replace(/^#/,'')); id=hh.get('inv'); t=hh.get('t'); }
+    if(id) openInvDetail(id, t==='purchase'?'purchase':'sale');
+  }catch(_){}
+}
+// يستدعيه التطبيق عند الضغط على إشعار: window.openInvoiceFromApp('<id>','sale')
+window.openInvoiceFromApp=function(id,type){ if(session.token){ openInvDetail(id, type==='purchase'?'purchase':'sale'); } };
+
 /* ════════════════ إقلاع ════════════════ */
+q('invBtn').addEventListener('click',()=>openInvoices('sale'));
+q('invBack').addEventListener('click',invBackAction);
+q('invRefresh').addEventListener('click',()=>{ if(q('invDetail').classList.contains('hidden')) loadInvList(true); });
+q('invSearch').addEventListener('input',()=>{ clearTimeout(window._invT); window._invT=setTimeout(renderInvList,180); });
 q('loginBtn').addEventListener('click',doLogin);
 q('loginCode').addEventListener('keydown',e=>{ if(e.key==='Enter') doLogin(); });
 q('refreshBtn').addEventListener('click',()=>{ if(!q('refreshBtn').classList.contains('spinning')) loadDash(); });
 if('serviceWorker' in navigator){ navigator.serviceWorker.register('dashboard-sw.js').catch(()=>{}); }
 (async()=>{
   if(session.id && session.code){ q('loginId').value=session.id; q('loginCode').value=session.code;
-    try{ await ensureToken(); enterApp(); }catch(_e){ q('loginScreen').classList.remove('hidden'); } }
+    try{ await ensureToken(); enterApp(); checkDeepLink(); }catch(_e){ q('loginScreen').classList.remove('hidden'); } }
   else q('loginScreen').classList.remove('hidden');
 })();
 </script>
