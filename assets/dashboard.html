@@ -103,7 +103,7 @@
   .doc:last-child{ border-bottom:0; }
   .doc .main{ flex:1; min-width:0; }
   .doc .no{ font-weight:800; font-size:13px; direction:ltr; }
-  .doc .meta{ font-size:11.5px; color:var(--muted); margin-top:2px; line-height:1.5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .doc .meta{ font-size:11.5px; color:var(--muted); margin-top:2px; line-height:1.5; overflow-wrap:anywhere; }
   .doc .right{ text-align:left; direction:ltr; white-space:nowrap; }
   .doc .amt{ font-weight:800; font-size:14px; }
   .doc .sub{ font-size:11px; margin-top:2px; }
@@ -187,6 +187,7 @@
         <div class="t"><b>لوحة المنظومة</b><span id="whoLine"></span></div>
       </div>
       <div class="spacer"></div>
+      <button class="iconbtn sm hidden" id="bellBtn" title="تفعيل الإشعارات" onclick="enableWebPush()">🔔</button>
       <button class="iconbtn sm" id="repBtn" title="التقارير">📊 تقارير</button>
       <button class="iconbtn sm" id="invBtn" title="الفواتير">📄 الفواتير</button>
       <button class="iconbtn sm" id="refreshBtn" title="تحديث"><span class="spin-ic">🔄</span></button>
@@ -255,7 +256,7 @@
 /* ════════════════ إعداد ════════════════ */
 const SUPABASE_URL="https://kkqbkumobeimwuscxztu.supabase.co";
 const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcWJrdW1vYmVpbXd1c2N4enR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3Nzc0NDAsImV4cCI6MjA5NzM1MzQ0MH0.5hUmVo-RSW_XVrW8XvJZP7_RoRHoxR0Sl0AxplOMwH0";
-const APP_VER="1.4 (20261231)";
+const APP_VER="1.5 (20261231)";
 const CURRENCY="د.ل";
 document.getElementById('verLabel').textContent=APP_VER;
 
@@ -335,6 +336,43 @@ function enterApp(){
   q('whoLine').textContent=session.id;
   q('loginScreen').classList.add('hidden'); q('dashScreen').classList.remove('hidden');
   loadDash();
+  setupWebPush();
+}
+
+/* ════════════════ إشعارات الويب (آيفون/متصفّح) عبر OneSignal ════════════════ */
+/* داخل تطبيق أندرويد الأصلي: لا نفعّل الويب — التطبيق يتولّى الإشعارات */
+const IS_WEBVIEW = /;\s*wv\)/.test(navigator.userAgent) || /\bwv\b/.test(navigator.userAgent);
+const ONESIGNAL_APP_ID = '99b2bd3d-c2c0-4bbb-b173-32827aba75a3';
+let webPushReady=false;
+function setupWebPush(){
+  if(webPushReady || IS_WEBVIEW) return;
+  if(!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+  webPushReady=true;
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  const s=document.createElement('script');
+  s.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js'; s.defer=true;
+  document.head.appendChild(s);
+  window.OneSignalDeferred.push(async function(OneSignal){
+    try{
+      await OneSignal.init({
+        appId: ONESIGNAL_APP_ID,
+        serviceWorkerPath: 'benamor-sales-system/assets/push/OneSignalSDKWorker.js',
+        serviceWorkerParam: { scope: '/benamor-sales-system/assets/push/' }
+      });
+      const bell=q('bellBtn');
+      if(bell && Notification.permission!=='granted') bell.classList.remove('hidden');
+    }catch(e){}
+  });
+}
+function enableWebPush(){
+  window.OneSignalDeferred=window.OneSignalDeferred||[];
+  window.OneSignalDeferred.push(async function(OneSignal){
+    try{
+      await OneSignal.Notifications.requestPermission();
+      if(Notification.permission==='granted'){ q('bellBtn').classList.add('hidden'); toast('✅ تم تفعيل الإشعارات على هذا الجهاز','ok'); }
+      else toast('لم يُسمح بالإشعارات بعد','err');
+    }catch(e){ toast('تعذّر تفعيل الإشعارات','err'); }
+  });
 }
 
 /* ════════════════ تحميل البيانات ════════════════ */
